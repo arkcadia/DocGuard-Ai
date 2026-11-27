@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "docguard"
+version = "0.1.0"
+description = "DocGuard AI — regression-testing engine for documentation-grounded RAG AI assistants"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "httpx>=0.27",
+    "fastapi>=0.111",
+    "uvicorn>=0.30",
+    "typer>=0.12",
+    "rich>=13.7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2",
+    "pytest-httpx>=0.30",
+    "ruff>=0.5",
+    "mypy>=1.10",
+]
+
+[project.scripts]
+docguard = "docguard.cli.main:app"
+
+[tool.setuptools.packages.find]
+where = ["src", "."]
+include = ["docguard*", "demo_assistant*"]
+
+[tool.setuptools.package-data]
+demo_assistant = ["docs/**/*.md"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["docguard", "demo_assistant"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = ["src", "."]
+files = ["src", "demo_assistant", "tests"]
+warn_unused_configs = true
+exclude = ['^\.venv/', '^build/', '^dist/']
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+check_untyped_defs = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+markers = [
+    "live_ollama: live integration tests requiring a running Ollama daemon (skipped by default)",
+]

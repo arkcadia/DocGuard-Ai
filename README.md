@@ -1,0 +1,189 @@
+# DocGuard AI
+
+DocGuard AI is a local CLI regression-testing engine for documentation-grounded (RAG) AI assistants. It pairs a deterministic + LLM-as-a-Judge evaluation runner with a baseline comparator that distinguishes **true regressions** (failures on unchanged documentation) from **legitimate documentation evolution** (changes accompanied by a `source_revision` bump), plus a Markdown-diff test proposal generator.
+
+---
+
+## Architecture Overview
+
+1. **Demo RAG Assistant (`demo_assistant/`)**: Local FastAPI service (`GET /health`, `POST /ask`) backed by a lexical/BM25 Markdown retriever over versioned CloudPulse docs (`v1` vs `v2`, including the flagship Free plan quota increase from `100` to `500` daily requests and webhook retry updates), template and Ollama answer synthesis, and explicit fault-injection modes.
+2. **Versioned Datasets (`datasets/`)**: `cloudpulse_v1.json` and `cloudpulse_v2.json` (15 reference test cases each).
+3. **Evaluation Engine (`src/docguard/`)**:
+   - `connector/`: SSRF-hardened HTTP client (`SafeAssistantClient`, blocking private/link-local/metadata IPs and redirects, with explicit `--allow-localhost` opt-in).
+   - `evaluators/`: Deterministic checks (keywords, forbidden phrases, regex, citations, HTTP status, empty answer, latency) + semantic LLM-as-a-Judge (`OllamaProvider` or offline `FakeLLMProvider`) + technical metrics (`p50`/`p95` latency, error rate, estimated tokens).
+   - `engine/`: `run_evaluation` producing `RunReport` JSON and `compare_reports` producing `DiffReport` JSON (`TRUE_REGRESSION` vs `DOC_EVOLUTION`).
+   - `proposals/`: Directory and Git commit-to-commit Markdown diff parsers producing human-reviewable `ProposalBatch` JSON.
+   - `cli/`: Typer + Rich CLI (`docguard run`, `compare`, `propose`, `demo`).
+
+---
+
+## Setup (Python 3.11+)
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+Verify the CLI is installed:
+
+```bash
+docguard --help
+```
+
+---
+
+## Demo Assistant (`demo_assistant`) & Fault Modes
+
+CloudPulse documentation ships in two versions under `demo_assistant/docs/`:
+- `v1`: Free plan includes **100** daily API requests; webhooks retry after **5-second** delay up to **3 attempts**.
+- `v2`: Free plan includes **500** daily API requests; webhooks retry after **10-second** delay up to **5 attempts** with `X-CloudPulse-Delivery-Attempt`.
+
+Supported fault-injection modes (set via `docguard demo --serve --fault-mode <mode>`, `DEMO_ASSISTANT_FAULT_MODE`, JSON `fault_mode`, or `X-Fault-Mode` header):
+- `none`: Normal grounded answers.
+- `stale_pricing`: Returns the outdated `100` daily requests answer on Free-plan queries even when serving `v2` docs.
+- `wrong_fact`: Returns fabricated erroneous claims.
+- `missing_citation`: Returns an answer with empty `sources`.
+- `empty_answer`: Returns `""` as the answer text.
+- `high_latency`: Sleeps for the configured delay (`--latency-ms` / `DEMO_ASSISTANT_LATENCY_MS`) before answering.
+- `http_500`: Returns HTTP `500` error.
+
+---
+
+## CLI Usage (`docguard`)
+
+### 1. `docguard demo` — Serve the demo assistant or run an offline showcase
+
+Run the one-shot offline showcase (default `--no-serve --fake-llm`, demonstrating both `DOC_EVOLUTION` and `TRUE_REGRESSION`):
+
+```bash
+docguard demo
+```
+
+Or serve the FastAPI `demo_assistant` HTTP server directly:
+
+```bash
+docguard demo --serve --docs-version v2 --fault-mode none --host 127.0.0.1 --port 8000
+```
+
+Options: `--serve/--no-serve`, `--docs-version`, `--fault-mode`, `--generator-mode`, `--host`, `--port` (`-p`), `--latency-ms`, `--fake-llm/--no-fake-llm`.
+
+### 2. `docguard run` — Evaluate a dataset against an HTTP assistant
+
+```bash
+# Offline deterministic + FakeLLMProvider semantic run against local demo_assistant
+docguard run \
+  --dataset datasets/cloudpulse_v2.json \
+  --target http://127.0.0.1:8000 \
+  --allow-localhost \
+  --fake-llm \
+  --output reports/v2_clean.json
+
+# Deterministic-only run (skip semantic judge)
+docguard run -d datasets/cloudpulse_v1.json -t http://127.0.0.1:8000 --allow-localhost --no-semantic -o reports/v1_det.json
+
+# Live Ollama judge run (uses DOCGUARD_OLLAMA_MODEL or --model, default qwen2.5:7b)
+docguard run -d datasets/cloudpulse_v2.json -t http://127.0.0.1:8000 --allow-localhost --model qwen2.5:7b -o reports/v2_live.json
+```
+
+`docguard run` exits `0` when evaluation finishes (even if individual test cases fail) and writes `RunReport` JSON to `--output`. Invalid inputs, SSRF rejections, or configuration errors exit non-zero (`2`).
+
+### 3. `docguard compare` — Compare baseline vs. candidate reports
+
+```bash
+docguard compare \
+  --baseline reports/v1_clean.json \
+  --candidate reports/v2_clean.json \
+  --threshold 0.15 \
+  --output reports/diff.json
+```
+
+Exit codes:
+- `0` when `has_true_regression` is `False` (including when `DOC_EVOLUTION` cases occur due to changed `source_revision`).
+- `1` when `has_true_regression` is `True` (pass-to-fail or score drop exceeding `--threshold` on unchanged `source_revision`).
+- `2` on invalid input files or threshold errors.
+
+### 4. `docguard propose` — Generate candidate test proposals from Markdown diffs
+
+Directory diff:
+
+```bash
+docguard propose \
+  --base-dir demo_assistant/docs/v1 \
+  --head-dir demo_assistant/docs/v2 \
+  --source-revision v2 \
+  --fake-llm \
+  --output reports/proposals.json
+```
+
+Git commit-to-commit diff:
+
+```bash
+docguard propose \
+  --repo . \
+  --base-ref v1 \
+  --head-ref v2 \
+  --source-revision v2 \
+  --output reports/git_proposals.json
+```
+
+---
+
+## Reproducible End-to-End Demo (`scripts/run_e2e_demo.py`)
+
+Run the self-contained offline end-to-end demonstration:
+
+```bash
+.venv/bin/python scripts/run_e2e_demo.py
+```
+
+The script boots ephemeral `demo_assistant` HTTP servers on `127.0.0.1`, exercises `SafeAssistantClient`, `run_evaluation`, `compare_reports`, `diff_directories`, and `generate_proposals` completely offline, and verifies both:
+1. Legitimate documentation evolution (`v1 -> v2`, `100 -> 500` daily Free requests, `has_true_regression=False`).
+2. True regression detection (`v2` clean vs `v2` `stale_pricing`, `has_true_regression=True`).
+3. Candidate test proposal generation from `v1 -> v2` Markdown diffs.
+
+---
+
+## Testing & Static Verification
+
+### Offline Automated Test Suite (Default)
+
+All default unit, integration, and E2E tests run **100% offline** with no Ollama daemon required (live Ollama smoke tests are skipped automatically):
+
+```bash
+.venv/bin/pytest
+```
+
+### Live Ollama Smoke Tests (`--live-ollama`)
+
+To run the `@pytest.mark.live_ollama` smoke tests in `tests/integration/test_live_ollama.py` against a local Ollama daemon:
+
+```bash
+ollama pull qwen2.5:7b
+# Optional overrides:
+# export OLLAMA_BASE_URL=http://localhost:11434
+# export DOCGUARD_OLLAMA_MODEL=qwen2.5:7b
+
+.venv/bin/pytest --live-ollama tests/integration/test_live_ollama.py
+# Or select by marker:
+.venv/bin/pytest -m live_ollama tests/integration/test_live_ollama.py
+```
+
+### Linting & Type Checking
+
+```bash
+.venv/bin/ruff check .
+.venv/bin/mypy
+.venv/bin/mypy --strict scripts/run_e2e_demo.py
+```
+
+---
+
+## Explicit Non-Goals (Prototype Scope)
+
+Per `SPEC.md`, the following are intentionally out of scope for this local CLI prototype:
+- Frontend / React / Tailwind dashboard or any web UI.
+- Login, authentication, user accounts, RBAC, or multi-tenancy.
+- PostgreSQL, SQLAlchemy, Alembic, pgvector, Redis, or Celery.
+- GitHub OAuth Apps, GitHub API webhook servers, or GitHub Actions YAML workflows.
+- Docker Compose orchestration, Kubernetes, LangGraph, or MCP servers.
