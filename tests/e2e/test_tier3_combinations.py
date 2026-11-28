@@ -39,9 +39,7 @@ def test_t3_01_full_pipeline_v1_clean_passes_all_cases() -> None:
 
     ds = load_cloudpulse_dataset("v1")
     llm = make_fake_llm(
-        default_response=json.dumps(
-            {"passed": True, "score": 0.95, "reasoning": "Grounded in v1."}
-        )
+        default_response=json.dumps({"passed": True, "score": 0.95, "reasoning": "Grounded in v1."})
     )
     with (
         run_demo_assistant_server(docs_version="v1", fault_mode="none") as url,
@@ -54,9 +52,7 @@ def test_t3_01_full_pipeline_v1_clean_passes_all_cases() -> None:
     assert report.metrics.error_count == 0
     assert report.pass_rate == 1.0
     assert report.overall_score >= 0.7
-    assert all(
-        r.semantic is not None and r.semantic.passed for r in report.results
-    )
+    assert all(r.semantic is not None and r.semantic.passed for r in report.results)
     assert len(get_fake_llm_calls(llm)) == 15
 
 
@@ -68,14 +64,10 @@ def test_t3_02_stale_pricing_on_v2_fails_only_pricing_case() -> None:
     ds = load_cloudpulse_dataset("v2")
     pricing_case = find_pricing_case(ds)
     llm = make_fake_llm(
-        default_response=json.dumps(
-            {"passed": True, "score": 0.9, "reasoning": "Judge pass."}
-        )
+        default_response=json.dumps({"passed": True, "score": 0.9, "reasoning": "Judge pass."})
     )
     with (
-        run_demo_assistant_server(
-            docs_version="v2", fault_mode="stale_pricing"
-        ) as url,
+        run_demo_assistant_server(docs_version="v2", fault_mode="stale_pricing") as url,
         SafeAssistantClient(url, allow_localhost=True) as client,
     ):
         report = run_evaluation(ds, client, llm=llm, use_semantic=True)
@@ -85,9 +77,7 @@ def test_t3_02_stale_pricing_on_v2_fails_only_pricing_case() -> None:
     assert pricing_res.passed is False
     assert pricing_res.deterministic.passed is False
     assert "100" in pricing_res.answer
-    other_passed = [
-        r for r in report.results if r.case_id != pricing_case.id and r.passed
-    ]
+    other_passed = [r for r in report.results if r.case_id != pricing_case.id and r.passed]
     assert len(other_passed) == len(ds.cases) - 1
 
 
@@ -104,9 +94,7 @@ def test_t3_03_missing_citation_fails_citation_check_preserving_answer() -> None
         allow_localhost=True,
         transport=SyncASGITransport(app),
     ) as client:
-        resp = client.ask(
-            case.question, headers={"X-Fault-Mode": "missing_citation"}
-        )
+        resp = client.ask(case.question, headers={"X-Fault-Mode": "missing_citation"})
     assert resp.http_status == 200
     assert resp.error is None
     assert resp.sources == []
@@ -114,11 +102,7 @@ def test_t3_03_missing_citation_fails_citation_check_preserving_answer() -> None
     det = evaluate_deterministic(case, resp)
     assert det.passed is False
     assert any("expected_source" in f for f in det.failures)
-    assert all(
-        c.name.startswith("expected_source:")
-        for c in det.checks
-        if not c.passed
-    )
+    assert all(c.name.startswith("expected_source:") for c in det.checks if not c.passed)
 
 
 def test_t3_04_empty_answer_fails_deterministic_and_semantic_cleanly() -> None:
@@ -136,9 +120,7 @@ def test_t3_04_empty_answer_fails_deterministic_and_semantic_cleanly() -> None:
     )
     app = create_demo_app(docs_version="v1", fault_mode="empty_answer")
     llm = make_fake_llm(
-        default_response=json.dumps(
-            {"passed": False, "score": 0.0, "reasoning": "Empty."}
-        )
+        default_response=json.dumps({"passed": False, "score": 0.0, "reasoning": "Empty."})
     )
     with SafeAssistantClient(
         "http://localhost:8000",
@@ -186,9 +168,7 @@ def test_t3_05_high_latency_triggers_latency_failure_and_p95_spike() -> None:
     assert report.results[0].error is None
     assert report.results[0].passed is False
     assert report.metrics.latency_p95_ms >= 100.0
-    assert any(
-        "max_latency_ms" in f for f in report.results[0].deterministic.failures
-    )
+    assert any("max_latency_ms" in f for f in report.results[0].deterministic.failures)
 
 
 def test_t3_06_partial_http_500_continues_suite_and_increments_errors() -> None:
@@ -227,10 +207,7 @@ def test_t3_06_partial_http_500_continues_suite_and_increments_errors() -> None:
     assert report.results[1].http_status == 500
     assert report.results[1].passed is False
     assert report.results[1].error is not None
-    assert all(
-        report.results[i].passed and report.results[i].http_status == 200
-        for i in (0, 2, 3)
-    )
+    assert all(report.results[i].passed and report.results[i].http_status == 200 for i in (0, 2, 3))
 
 
 def test_t3_07_diff_directories_added_md_to_proposals(tmp_path: Path) -> None:
@@ -276,8 +253,7 @@ def test_t3_07_diff_directories_added_md_to_proposals(tmp_path: Path) -> None:
     batch = generate_proposals(diffs, llm, source_revision="v2")
     assert batch.changed_files == ["sla_enterprise.md"]
     assert any(
-        p.change_type == "added" and "sla_enterprise.md" in p.source_file
-        for p in batch.proposals
+        p.change_type == "added" and "sla_enterprise.md" in p.source_file for p in batch.proposals
     )
 
 
@@ -324,9 +300,7 @@ def test_t3_08_diff_v1_v2_docs_to_pricing_proposal() -> None:
     assert "pricing.md" in prompt_content
     assert "500" in prompt_content
     assert any(
-        p.change_type == "modified"
-        and "pricing.md" in p.source_file
-        and "500" in p.diff_excerpt
+        p.change_type == "modified" and "pricing.md" in p.source_file and "500" in p.diff_excerpt
         for p in batch.proposals
     )
 
@@ -339,12 +313,8 @@ def test_t3_09_diff_git_refs_deleted_md_to_proposal(tmp_path: Path) -> None:
     repo = tmp_path / "git_del"
     repo.mkdir()
     subprocess.run(["git", "-C", str(repo), "init"], check=True)
-    subprocess.run(
-        ["git", "-C", str(repo), "config", "user.name", "Test"], check=True
-    )
-    subprocess.run(
-        ["git", "-C", str(repo), "config", "user.email", "t@e.com"], check=True
-    )
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "Test"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@e.com"], check=True)
     (repo / "legacy_api.md").write_text("# Legacy API\nOld.\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-m", "c1"], check=True)
@@ -397,8 +367,7 @@ def test_t3_09_diff_git_refs_deleted_md_to_proposal(tmp_path: Path) -> None:
     assert "legacy_api.md" in prompt_content
     assert "deleted" in prompt_content
     assert any(
-        p.change_type == "deleted" and "legacy_api.md" in p.source_file
-        for p in batch.proposals
+        p.change_type == "deleted" and "legacy_api.md" in p.source_file for p in batch.proposals
     )
 
 
@@ -476,9 +445,7 @@ def test_t3_11_runner_v1_clean_vs_wrong_fact_detects_true_regression() -> None:
     assert base_report.pass_rate == 1.0
     diff = compare_reports(base_report, cand_report)
     assert diff.has_true_regression is True
-    assert any(
-        d.verdict == CaseVerdict.TRUE_REGRESSION for d in diff.case_diffs
-    )
+    assert any(d.verdict == CaseVerdict.TRUE_REGRESSION for d in diff.case_diffs)
 
 
 def test_t3_12_runner_v1_vs_v2_detects_doc_evolution_without_regression() -> None:
@@ -556,9 +523,7 @@ def test_t3_14_compare_no_semantic_vs_with_semantic_runs() -> None:
     ds = load_cloudpulse_dataset("v1")
     app = create_demo_app(docs_version="v1", fault_mode="none")
     llm = make_fake_llm(
-        default_response=json.dumps(
-            {"passed": True, "score": 0.95, "reasoning": "ok"}
-        )
+        default_response=json.dumps({"passed": True, "score": 0.95, "reasoning": "ok"})
     )
     with SafeAssistantClient(
         "http://localhost:8000",
@@ -591,8 +556,7 @@ def test_t3_15_security_blocks_demo_assistant_without_allow_localhost() -> None:
         SafeAssistantClient(url, allow_localhost=False)
 
 
-def test_t3_16_security_blocks_redirect_to_metadata_even_with_localhost_ok(
-) -> None:
+def test_t3_16_security_blocks_redirect_to_metadata_even_with_localhost_ok() -> None:
     """T3-16: Local server redirecting 302 -> metadata IP is blocked."""
     from docguard.connector.http_client import SafeAssistantClient
     from docguard.connector.security import SSRFError
@@ -692,9 +656,7 @@ def test_t3_18_cli_run_to_compare_chain_detects_regression(
                 env=env,
             )
             assert p1.returncode == 0, p1.stderr
-        with run_demo_assistant_server(
-            docs_version="v2", fault_mode="stale_pricing"
-        ) as u2:
+        with run_demo_assistant_server(docs_version="v2", fault_mode="stale_pricing") as u2:
             p2 = run_cli_subprocess(
                 build_run_cli_args(
                     dataset=DATASETS_DIR / "cloudpulse_v2.json",
@@ -709,9 +671,7 @@ def test_t3_18_cli_run_to_compare_chain_detects_regression(
             assert p2.returncode == 0, p2.stderr
 
     cmp_proc = run_cli_subprocess(
-        build_compare_cli_args(
-            baseline=base_p, candidate=cand_p, output=diff_p
-        )
+        build_compare_cli_args(baseline=base_p, candidate=cand_p, output=diff_p)
     )
     assert cmp_proc.returncode == 1
     diff = DiffReport.model_validate_json(diff_p.read_text(encoding="utf-8"))
@@ -758,9 +718,7 @@ def test_t3_19_cli_run_compare_propose_chain_on_evolution(
             )
             assert p2.returncode == 0
         cmp_p = run_cli_subprocess(
-            build_compare_cli_args(
-                baseline=r1_p, candidate=r2_p, output=diff_p
-            )
+            build_compare_cli_args(baseline=r1_p, candidate=r2_p, output=diff_p)
         )
         assert cmp_p.returncode == 0, cmp_p.stdout + "\n" + cmp_p.stderr
         assert "doc evolution" in cmp_p.stdout.lower()
@@ -801,9 +759,7 @@ def test_t3_20_cli_demo_exercises_real_assistant_offline() -> None:
         assert "pricing.md" in payload.get("sources", [])
         asked = True
 
-    serve_args, serve_port, require_serve = build_demo_cli_args(
-        prefer_serve=True
-    )
+    serve_args, serve_port, require_serve = build_demo_cli_args(prefer_serve=True)
     serve_res = run_demo_subprocess(
         serve_args,
         port=serve_port,
@@ -818,9 +774,7 @@ def test_t3_20_cli_demo_exercises_real_assistant_offline() -> None:
         assert "regression" in serve_res.output.lower()
         assert "evolution" in serve_res.output.lower()
 
-    oneshot_args, oneshot_port, oneshot_require_serve = build_demo_cli_args(
-        prefer_serve=False
-    )
+    oneshot_args, oneshot_port, oneshot_require_serve = build_demo_cli_args(prefer_serve=False)
     oneshot_res = run_demo_subprocess(
         oneshot_args,
         port=oneshot_port,
@@ -851,9 +805,7 @@ def test_t3_21_ollama_provider_mock_transport_with_semantic_eval(
                 "model": "qwen2.5:7b",
                 "message": {
                     "role": "assistant",
-                    "content": json.dumps(
-                        {"passed": True, "score": 0.91, "reasoning": "Exact."}
-                    ),
+                    "content": json.dumps({"passed": True, "score": 0.91, "reasoning": "Exact."}),
                 },
                 "prompt_eval_count": 30,
                 "eval_count": 15,
@@ -870,9 +822,7 @@ def test_t3_21_ollama_provider_mock_transport_with_semantic_eval(
     )
     from .conftest import make_assistant_response
 
-    res = evaluate_semantic(
-        case, make_assistant_response(answer="500 requests daily."), provider
-    )
+    res = evaluate_semantic(case, make_assistant_response(answer="500 requests daily."), provider)
     assert res.passed is True
     assert res.score == pytest.approx(0.91)
     assert len(seen_payloads) == 1

@@ -97,9 +97,11 @@ def test_t2_fa1_01_cli_unknown_subcommand_fails() -> None:
 def test_t2_fa1_02_ruff_check_passes_across_repo() -> None:
     """T2-FA1-02: ruff check . passes with zero lint errors."""
     ruff_bin = Path(get_python_bin()).parent / "ruff"
-    cmd = [str(ruff_bin), "check", "."] if ruff_bin.exists() else [
-        get_python_bin(), "-m", "ruff", "check", "."
-    ]
+    cmd = (
+        [str(ruff_bin), "check", "."]
+        if ruff_bin.exists()
+        else [get_python_bin(), "-m", "ruff", "check", "."]
+    )
     proc = subprocess.run(
         cmd,
         cwd=str(REPO_ROOT),
@@ -135,9 +137,7 @@ def test_t2_fa1_03_mypy_passes_src_and_demo_assistant() -> None:
 def test_t2_fa1_04_demo_assistant_openapi_has_no_forbidden_routes() -> None:
     """T2-FA1-04: OpenAPI exposes only /health and /ask (no auth/ui/mcp)."""
     app = create_demo_app(docs_version="v1", fault_mode="none")
-    with httpx.Client(
-        transport=SyncASGITransport(app), base_url="http://test"
-    ) as client:
+    with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
         res = client.get("/openapi.json")
     assert res.status_code == 200
     paths = set(res.json()["paths"].keys())
@@ -157,9 +157,7 @@ def test_t2_fa1_05_no_forbidden_imports_in_src_or_demo_assistant() -> None:
     for root_dir in (REPO_ROOT / "src", REPO_ROOT / "demo_assistant"):
         for py_file in root_dir.rglob("*.py"):
             text = py_file.read_text(encoding="utf-8")
-            assert not forbidden_re.search(text), (
-                f"Forbidden import in {py_file}"
-            )
+            assert not forbidden_re.search(text), f"Forbidden import in {py_file}"
 
 
 def test_t2_fa1_06_unreachable_ollama_never_breaks_offline_execution(
@@ -173,9 +171,7 @@ def test_t2_fa1_06_unreachable_ollama_never_breaks_offline_execution(
     ds = load_cloudpulse_dataset("v1")
     app = create_demo_app(docs_version="v1", fault_mode="none")
     llm = make_fake_llm(
-        default_response=json.dumps(
-            {"passed": True, "score": 0.9, "reasoning": "offline"}
-        )
+        default_response=json.dumps({"passed": True, "score": 0.9, "reasoning": "offline"})
     )
     with SafeAssistantClient(
         "http://localhost:8000",
@@ -316,8 +312,7 @@ def test_t2_fa2_06_reports_reject_malformed_json_and_unknown_verdict() -> None:
         DiffReport.model_validate_json(bad_diff)
 
 
-def test_t2_fa2_07_test_proposal_rejects_invalid_change_type_and_missing_field(
-) -> None:
+def test_t2_fa2_07_test_proposal_rejects_invalid_change_type_and_missing_field() -> None:
     """T2-FA2-07: Invalid change_type or missing rationale fails validation."""
     from docguard.models.proposal import TestProposal
 
@@ -546,15 +541,11 @@ def test_t2_fa3_08_safe_client_blocks_redirect_to_metadata() -> None:
     ],
     ids=["T2-FA3-09-500", "T2-FA3-09-404", "T2-FA3-09-bad-json"],
 )
-def test_t2_fa3_09_safe_client_captures_http_and_json_errors(
-    status: int, body: bytes
-) -> None:
+def test_t2_fa3_09_safe_client_captures_http_and_json_errors(status: int, body: bytes) -> None:
     """T2-FA3-09: SafeAssistantClient captures 500/404/bad JSON cleanly."""
     from docguard.connector.http_client import SafeAssistantClient
 
-    transport = httpx.MockTransport(
-        lambda req: httpx.Response(status, content=body)
-    )
+    transport = httpx.MockTransport(lambda req: httpx.Response(status, content=body))
     with SafeAssistantClient(
         "http://localhost:8000",
         allow_localhost=True,
@@ -630,9 +621,7 @@ def test_t2_fa4_03_ollama_http_errors_raise_llm_provider_error(
     from docguard.llm.ollama import OllamaProvider
 
     provider = OllamaProvider(
-        transport=httpx.MockTransport(
-            lambda r: httpx.Response(status_code, text="error")
-        )
+        transport=httpx.MockTransport(lambda r: httpx.Response(status_code, text="error"))
     )
     with pytest.raises(LLMProviderError):
         provider.generate([LLMMessage(role="user", content="hi")])
@@ -655,9 +644,7 @@ def test_t2_fa4_04_ollama_malformed_payload_raises_llm_provider_error(
     from docguard.llm.ollama import OllamaProvider
 
     provider = OllamaProvider(
-        transport=httpx.MockTransport(
-            lambda r: httpx.Response(200, content=payload_bytes)
-        )
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, content=payload_bytes))
     )
     with pytest.raises(LLMProviderError):
         provider.generate([LLMMessage(role="user", content="hi")])
@@ -718,9 +705,7 @@ def test_t2_fa5_01_ask_rejects_empty_or_missing_question(
 ) -> None:
     """T2-FA5-01: Empty, whitespace, or missing question returns HTTP 422."""
     app = create_demo_app(docs_version="v1", fault_mode="none")
-    with httpx.Client(
-        transport=SyncASGITransport(app), base_url="http://test"
-    ) as client:
+    with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
         res = client.post("/ask", json=payload)
     assert res.status_code == 422
 
@@ -728,9 +713,7 @@ def test_t2_fa5_01_ask_rejects_empty_or_missing_question(
 def test_t2_fa5_02_ask_fault_mode_http_500() -> None:
     """T2-FA5-02: fault_mode=http_500 returns HTTP 500."""
     app = create_demo_app(docs_version="v1", fault_mode="none")
-    with httpx.Client(
-        transport=SyncASGITransport(app), base_url="http://test"
-    ) as client:
+    with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
         res_body = client.post(
             "/ask",
             json={"question": "Free limit?", "fault_mode": "http_500"},
@@ -757,9 +740,7 @@ def test_t2_fa5_03_ask_rejects_unknown_version_or_fault_mode(
 ) -> None:
     """T2-FA5-03: Unknown docs_version or fault_mode returns 400/422."""
     app = create_demo_app(docs_version="v1", fault_mode="none")
-    with httpx.Client(
-        transport=SyncASGITransport(app), base_url="http://test"
-    ) as client:
+    with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
         res = client.post("/ask", json=payload)
     assert res.status_code in (400, 422)
 
@@ -768,9 +749,7 @@ def test_t2_fa5_04_ask_handles_long_and_unicode_questions() -> None:
     """T2-FA5-04: 5000-char Unicode question returns HTTP 200 without crash."""
     app = create_demo_app(docs_version="v1", fault_mode="none")
     long_q = "What is CloudPulse free plan limit? " + ("émoji 🚀 café " * 320)
-    with httpx.Client(
-        transport=SyncASGITransport(app), base_url="http://test"
-    ) as client:
+    with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
         res = client.post("/ask", json={"question": long_q})
     assert res.status_code == 200
     assert isinstance(res.json()["answer"], str)
@@ -779,12 +758,8 @@ def test_t2_fa5_04_ask_handles_long_and_unicode_questions() -> None:
 def test_t2_fa5_05_ask_zero_lexical_overlap_fallback() -> None:
     """T2-FA5-05: Zero-overlap query returns safe 200 response with [] chunks."""
     app = create_demo_app(docs_version="v1", fault_mode="none")
-    with httpx.Client(
-        transport=SyncASGITransport(app), base_url="http://test"
-    ) as client:
-        res = client.post(
-            "/ask", json={"question": "xylophone quantum banana"}
-        )
+    with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
+        res = client.post("/ask", json={"question": "xylophone quantum banana"})
     assert res.status_code == 200
     data = res.json()
     assert data["retrieved_chunks"] == []
@@ -808,8 +783,7 @@ def test_t2_fa5_06_retriever_ignores_non_markdown_and_empty_dir(
         (
             obj
             for _, obj in inspect.getmembers(ret_mod, inspect.isclass)
-            if obj.__module__ == ret_mod.__name__
-            and "retriev" in obj.__name__.lower()
+            if obj.__module__ == ret_mod.__name__ and "retriev" in obj.__name__.lower()
         ),
         None,
     )
@@ -840,9 +814,7 @@ def test_t2_fa5_07_generator_ollama_mode_surfaces_provider_error(
 ) -> None:
     """T2-FA5-07: Ollama generator mode surfaces HTTP 502 if Ollama unreachable."""
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:1")
-    app = create_demo_app(
-        docs_version="v1", fault_mode="none", generator_mode="ollama"
-    )
+    app = create_demo_app(docs_version="v1", fault_mode="none", generator_mode="ollama")
     with httpx.Client(
         transport=SyncASGITransport(app),
         base_url="http://test",
@@ -852,9 +824,9 @@ def test_t2_fa5_07_generator_ollama_mode_surfaces_provider_error(
     body = res.json()
     detail = str(body.get("detail", "")).lower()
     assert "ollama" in detail
-    assert any(
-        kw in detail for kw in ("failed", "refused", "error", "127.0.0.1")
-    ), f"Unexpected 502 detail: {body!r}"
+    assert any(kw in detail for kw in ("failed", "refused", "error", "127.0.0.1")), (
+        f"Unexpected 502 detail: {body!r}"
+    )
 
 
 def test_t2_fa5_08_datasets_v1_v2_pricing_invariants() -> None:
@@ -908,9 +880,7 @@ def test_t2_fa6_01_deterministic_eval_fails_empty_or_error(
     )
     res = evaluate_deterministic(
         case,
-        make_assistant_response(
-            answer=answer, http_status=http_status, error=error
-        ),
+        make_assistant_response(answer=answer, http_status=http_status, error=error),
     )
     assert res.passed is False
     assert res.score < 1.0
@@ -994,9 +964,7 @@ def test_t2_fa6_04_semantic_eval_parses_fenced_json_with_prose() -> None:
         "```\nDone."
     )
     llm = make_fake_llm(responses=[fenced])
-    res = evaluate_semantic(
-        case, make_assistant_response(answer="500 daily requests."), llm
-    )
+    res = evaluate_semantic(case, make_assistant_response(answer="500 daily requests."), llm)
     assert res.passed is True
     assert res.score == pytest.approx(0.88)
 
@@ -1014,9 +982,7 @@ def test_t2_fa6_05_semantic_eval_handles_non_json_garbage() -> None:
         source_revision="v2",
     )
     llm = make_fake_llm(responses=["Looks fine to me!"])
-    res = evaluate_semantic(
-        case, make_assistant_response(answer="500 requests."), llm
-    )
+    res = evaluate_semantic(case, make_assistant_response(answer="500 requests."), llm)
     assert res.passed is False
     assert res.score == 0.0
     assert res.error is not None
@@ -1036,16 +1002,12 @@ def test_t2_fa6_06_semantic_eval_handles_llm_error_and_empty_answer() -> None:
         source_revision="v2",
     )
     failing_llm = make_fake_llm(error=LLMProviderError("judge down"))
-    res_err = evaluate_semantic(
-        case, make_assistant_response(answer="500 requests."), failing_llm
-    )
+    res_err = evaluate_semantic(case, make_assistant_response(answer="500 requests."), failing_llm)
     assert res_err.passed is False
     assert res_err.error is not None
 
     ok_llm = make_fake_llm(responses=['{"passed": true, "score": 1.0}'])
-    res_empty = evaluate_semantic(
-        case, make_assistant_response(answer=""), ok_llm
-    )
+    res_empty = evaluate_semantic(case, make_assistant_response(answer=""), ok_llm)
     assert res_empty.passed is False
 
 
@@ -1160,9 +1122,7 @@ def test_t2_fa7_02_runner_continues_after_mid_suite_llm_error() -> None:
     llm = make_fake_llm(
         error=LLMProviderError("transient judge error"),
         fail_on_call=2,
-        default_response=json.dumps(
-            {"passed": True, "score": 0.9, "reasoning": "ok"}
-        ),
+        default_response=json.dumps({"passed": True, "score": 0.9, "reasoning": "ok"}),
     )
     with SafeAssistantClient(
         "http://localhost:8000",
@@ -1171,10 +1131,7 @@ def test_t2_fa7_02_runner_continues_after_mid_suite_llm_error() -> None:
     ) as client:
         report = run_evaluation(subset, client, llm=llm, use_semantic=True)
     assert len(report.results) == 3
-    assert any(
-        r.semantic is not None and r.semantic.error is not None
-        for r in report.results
-    )
+    assert any(r.semantic is not None and r.semantic.error is not None for r in report.results)
 
 
 def test_t2_fa7_03_runner_handles_empty_dataset() -> None:
@@ -1227,12 +1184,8 @@ def test_t2_fa7_06_comparator_added_and_removed_cases() -> None:
     from docguard.engine.comparator import compare_reports
     from docguard.models.report import CaseVerdict
 
-    base = _synthetic_report(
-        "b", "v1", [("keep", True, 0.9, "v1"), ("old", True, 0.9, "v1")]
-    )
-    cand = _synthetic_report(
-        "c", "v1", [("keep", True, 0.9, "v1"), ("new", True, 0.9, "v1")]
-    )
+    base = _synthetic_report("b", "v1", [("keep", True, 0.9, "v1"), ("old", True, 0.9, "v1")])
+    cand = _synthetic_report("c", "v1", [("keep", True, 0.9, "v1"), ("new", True, 0.9, "v1")])
     diff = compare_reports(base, cand)
     assert diff.has_true_regression is False
     verdicts = {d.case_id: d.verdict for d in diff.case_diffs}
@@ -1356,9 +1309,7 @@ def test_t2_fa8_06_generate_proposals_fenced_and_malformed_json() -> None:
         )
         + "\n```"
     )
-    batch = generate_proposals(
-        diffs, make_fake_llm(responses=[fenced]), source_revision="v2"
-    )
+    batch = generate_proposals(diffs, make_fake_llm(responses=[fenced]), source_revision="v2")
     assert len(batch.proposals) == 1
 
     bad_llm = make_fake_llm(responses=["not-json-at-all"])
@@ -1410,9 +1361,7 @@ def test_t2_fa9_01_cli_run_missing_dataset_fails(tmp_path: Path) -> None:
     ],
     ids=["T2-FA9-02-no-allow-localhost", "T2-FA9-02-metadata"],
 )
-def test_t2_fa9_02_cli_run_blocks_ssrf_targets(
-    target: str, allow_lh: bool
-) -> None:
+def test_t2_fa9_02_cli_run_blocks_ssrf_targets(target: str, allow_lh: bool) -> None:
     """T2-FA9-02: docguard run exits non-zero on SSRF-blocked target URL."""
     args = build_run_cli_args(
         dataset=DATASETS_DIR / "cloudpulse_v1.json",
@@ -1437,18 +1386,14 @@ def test_t2_fa9_03_cli_compare_missing_or_malformed_report(
     bad = tmp_path / "bad.json"
     bad.write_text("{not json", encoding="utf-8")
     proc_missing = run_cli_subprocess(
-        build_compare_cli_args(
-            baseline=tmp_path / "none.json", candidate=bad
-        )
+        build_compare_cli_args(baseline=tmp_path / "none.json", candidate=bad)
     )
     assert proc_missing.returncode != 0
     err_missing = " ".join(proc_missing.stderr.split()).lower()
     assert "baseline" in err_missing or "none.json" in err_missing
     assert "not found" in err_missing or "missing" in err_missing
 
-    proc_bad = run_cli_subprocess(
-        build_compare_cli_args(baseline=bad, candidate=bad)
-    )
+    proc_bad = run_cli_subprocess(build_compare_cli_args(baseline=bad, candidate=bad))
     assert proc_bad.returncode != 0
     err_bad = " ".join(proc_bad.stderr.split()).lower()
     assert "invalid" in err_bad
@@ -1470,14 +1415,10 @@ def test_t2_fa9_04_cli_compare_custom_threshold_changes_exit_code(
         encoding="utf-8",
     )
     strict_proc = run_cli_subprocess(
-        build_compare_cli_args(
-            baseline=base_p, candidate=cand_p, threshold=0.05
-        )
+        build_compare_cli_args(baseline=base_p, candidate=cand_p, threshold=0.05)
     )
     lenient_proc = run_cli_subprocess(
-        build_compare_cli_args(
-            baseline=base_p, candidate=cand_p, threshold=0.50
-        )
+        build_compare_cli_args(baseline=base_p, candidate=cand_p, threshold=0.50)
     )
     assert strict_proc.returncode == 1
     assert "true regression detected" in strict_proc.stdout.lower()
@@ -1532,9 +1473,7 @@ def test_t2_fa9_06_cli_propose_identical_dirs_writes_empty_batch(
             output=out_p,
             fake_llm=True,
         )
-        proc = run_cli_subprocess(
-            args, env={"OLLAMA_BASE_URL": stub.base_url}
-        )
+        proc = run_cli_subprocess(args, env={"OLLAMA_BASE_URL": stub.base_url})
     assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr
     batch = ProposalBatch.model_validate_json(out_p.read_text(encoding="utf-8"))
     assert batch.proposals == []
@@ -1567,9 +1506,7 @@ def test_t2_fa9_07_cli_demo_invalid_options_fail() -> None:
 def test_t2_fa9_08_cli_demo_runs_offline_without_ollama() -> None:
     """T2-FA9-08: docguard demo runs offline with OLLAMA_BASE_URL unreachable."""
     args, port, require_serve = build_demo_cli_args(prefer_serve=False)
-    res = run_demo_subprocess(
-        args, port=port, require_serve=require_serve, timeout=8.0
-    )
+    res = run_demo_subprocess(args, port=port, require_serve=require_serve, timeout=8.0)
     assert res.returncode == 0
     if res.mode == "one_shot":
         out = res.output.lower()

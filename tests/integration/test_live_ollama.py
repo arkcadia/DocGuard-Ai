@@ -140,9 +140,7 @@ def test_live_ollama_demo_assistant_generation_smoke() -> None:
         ) as base_url,
         SafeAssistantClient(base_url, allow_localhost=True, timeout=60.0) as client,
     ):
-        resp = client.ask(
-            "How many daily API requests are included in the CloudPulse Free plan?"
-        )
+        resp = client.ask("How many daily API requests are included in the CloudPulse Free plan?")
 
     assert resp.error is None
     assert resp.http_status == 200

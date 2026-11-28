@@ -64,9 +64,7 @@ class OllamaProvider(LLMProvider):
         if parsed.scheme not in {"http", "https"} or not parsed.netloc or not hostname:
             raise ValueError(f"Invalid Ollama base_url: {normalized_url!r}")
         if port == 0:
-            raise ValueError(
-                f"Invalid Ollama base_url: {normalized_url!r}: port 0 is not allowed"
-            )
+            raise ValueError(f"Invalid Ollama base_url: {normalized_url!r}: port 0 is not allowed")
 
         try:
             httpx.URL(normalized_url)
@@ -183,9 +181,7 @@ class OllamaProvider(LLMProvider):
 
         raw_model = data.get("model")
         resp_model = (
-            raw_model.strip()
-            if isinstance(raw_model, str) and raw_model.strip()
-            else target_model
+            raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else target_model
         )
 
         prompt_tokens = _resolve_token_count(

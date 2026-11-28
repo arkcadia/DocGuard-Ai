@@ -55,9 +55,7 @@ def test_t4_01_cloudpulse_regression_gate_ci_failure(tmp_path: Path) -> None:
         )
         assert p1.returncode == 0, p1.stdout + "\n" + p1.stderr
 
-    with run_demo_assistant_server(
-        docs_version="v2", fault_mode="stale_pricing"
-    ) as u2:
+    with run_demo_assistant_server(docs_version="v2", fault_mode="stale_pricing") as u2:
         p2 = run_cli_subprocess(
             build_run_cli_args(
                 dataset=DATASETS_DIR / "cloudpulse_v2.json",
@@ -78,9 +76,7 @@ def test_t4_01_cloudpulse_regression_gate_ci_failure(tmp_path: Path) -> None:
     assert "100" in cand_by_id[pricing_case.id].answer
 
     cmp_proc = run_cli_subprocess(
-        build_compare_cli_args(
-            baseline=base_p, candidate=cand_p, output=diff_p
-        )
+        build_compare_cli_args(baseline=base_p, candidate=cand_p, output=diff_p)
     )
     assert cmp_proc.returncode == 1
     diff = DiffReport.model_validate_json(diff_p.read_text(encoding="utf-8"))
@@ -137,9 +133,7 @@ def test_t4_02_cloudpulse_v1_to_v2_evolution_and_proposal_loop(
     assert r2.pass_rate == 1.0
 
     cmp_proc = run_cli_subprocess(
-        build_compare_cli_args(
-            baseline=r1_p, candidate=r2_p, output=diff_p
-        )
+        build_compare_cli_args(baseline=r1_p, candidate=r2_p, output=diff_p)
     )
     assert cmp_proc.returncode == 0, cmp_proc.stdout + "\n" + cmp_proc.stderr
     diff = DiffReport.model_validate_json(diff_p.read_text(encoding="utf-8"))
@@ -164,9 +158,7 @@ def test_t4_02_cloudpulse_v1_to_v2_evolution_and_proposal_loop(
     batch = ProposalBatch.model_validate_json(prop_p.read_text(encoding="utf-8"))
     assert len(batch.proposals) >= 1
     assert any("pricing" in f.lower() for f in batch.changed_files)
-    pricing_proposals = [
-        p for p in batch.proposals if "pricing" in p.source_file.lower()
-    ]
+    pricing_proposals = [p for p in batch.proposals if "pricing" in p.source_file.lower()]
     assert len(pricing_proposals) >= 1
     assert any(
         "500"
@@ -249,27 +241,19 @@ def test_t4_03_doc_evolution_vs_unupdated_dataset_trap(tmp_path: Path) -> None:
     assert trap_by_id[p_v1.id].passed is False
 
     cmp_trap = run_cli_subprocess(
-        build_compare_cli_args(
-            baseline=r_base, candidate=r_trap, output=diff_trap_p
-        )
+        build_compare_cli_args(baseline=r_base, candidate=r_trap, output=diff_trap_p)
     )
     assert cmp_trap.returncode == 1
     assert (
-        DiffReport.model_validate_json(
-            diff_trap_p.read_text(encoding="utf-8")
-        ).has_true_regression
+        DiffReport.model_validate_json(diff_trap_p.read_text(encoding="utf-8")).has_true_regression
         is True
     )
 
     cmp_ok = run_cli_subprocess(
-        build_compare_cli_args(
-            baseline=r_base, candidate=r_fixed, output=diff_ok_p
-        )
+        build_compare_cli_args(baseline=r_base, candidate=r_fixed, output=diff_ok_p)
     )
     assert cmp_ok.returncode == 0
-    ok_diff = DiffReport.model_validate_json(
-        diff_ok_p.read_text(encoding="utf-8")
-    )
+    ok_diff = DiffReport.model_validate_json(diff_ok_p.read_text(encoding="utf-8"))
     assert ok_diff.has_true_regression is False
     assert ok_diff.true_regressions == 0
     assert ok_diff.doc_evolutions >= 1
@@ -289,19 +273,12 @@ def test_t4_04_degraded_production_rag_audit(tmp_path: Path) -> None:
         name=ds.name,
         version=ds.version,
         source_revision=ds.source_revision,
-        cases=[
-            c.model_copy(update={"max_latency_ms": 50.0})
-            for c in ds.cases[:5]
-        ],
+        cases=[c.model_copy(update={"max_latency_ms": 50.0}) for c in ds.cases[:5]],
     )
-    app = create_demo_app(
-        docs_version="v1", fault_mode="none", latency_delay_s=0.12
-    )
+    app = create_demo_app(docs_version="v1", fault_mode="none", latency_delay_s=0.12)
     asgi = SyncASGITransport(app)
     llm = make_fake_llm(
-        default_response=json.dumps(
-            {"passed": True, "score": 0.92, "reasoning": "Healthy."}
-        )
+        default_response=json.dumps({"passed": True, "score": 0.92, "reasoning": "Healthy."})
     )
     with SafeAssistantClient(
         "http://localhost:8000", allow_localhost=True, transport=asgi
@@ -330,9 +307,7 @@ def test_t4_04_degraded_production_rag_audit(tmp_path: Path) -> None:
         idx += 1
         headers = dict(req.headers)
         headers["x-fault-mode"] = fault
-        proxied = httpx.Request(
-            req.method, req.url, headers=headers, content=req.content
-        )
+        proxied = httpx.Request(req.method, req.url, headers=headers, content=req.content)
         return asgi.handle_request(proxied)
 
     with SafeAssistantClient(
@@ -359,9 +334,7 @@ def test_t4_04_degraded_production_rag_audit(tmp_path: Path) -> None:
     deg_p.write_text(degraded.model_dump_json(), encoding="utf-8")
 
     cmp_proc = run_cli_subprocess(
-        build_compare_cli_args(
-            baseline=base_p, candidate=deg_p, output=diff_p
-        )
+        build_compare_cli_args(baseline=base_p, candidate=deg_p, output=diff_p)
     )
     assert cmp_proc.returncode == 1
     diff = DiffReport.model_validate_json(diff_p.read_text(encoding="utf-8"))
@@ -400,9 +373,9 @@ def test_t4_05_git_diff_to_proposal_to_dataset_execution(
     batch = ProposalBatch.model_validate_json(prop_p.read_text(encoding="utf-8"))
     assert all("notes.txt" not in f for f in batch.changed_files)
     for expected_md in ("pricing.md", "webhooks_v2.md", "deprecated.md"):
-        assert any(
-            Path(f).name == expected_md for f in batch.changed_files
-        ), f"Expected {expected_md} in changed_files={batch.changed_files}"
+        assert any(Path(f).name == expected_md for f in batch.changed_files), (
+            f"Expected {expected_md} in changed_files={batch.changed_files}"
+        )
     assert len(batch.proposals) >= 1
 
     cases = [
@@ -515,21 +488,14 @@ def test_t4_06_ssrf_defense_in_depth_and_local_opt_in(tmp_path: Path) -> None:
         )
         if redir_out.exists():
             assert len(redir.hits) >= 1
-            redir_report = RunReport.model_validate_json(
-                redir_out.read_text(encoding="utf-8")
-            )
+            redir_report = RunReport.model_validate_json(redir_out.read_text(encoding="utf-8"))
             assert redir_report.pass_rate < 1.0
-            assert (
-                redir_report.metrics.error_count
-                == redir_report.metrics.total_cases
-            )
+            assert redir_report.metrics.error_count == redir_report.metrics.total_cases
             assert len(redir_report.results) >= 1
             for res in redir_report.results:
                 assert res.passed is False
                 err_l = (res.error or "").lower()
-                assert res.http_status == 302 or any(
-                    kw in err_l for kw in ssrf_kws
-                ), (
+                assert res.http_status == 302 or any(kw in err_l for kw in ssrf_kws), (
                     "Expected SSRF/redirect rejection, "
                     f"got status={res.http_status}, error={res.error!r}"
                 )
@@ -567,9 +533,7 @@ def test_t4_07_developer_onboarding_demo_script_and_cli() -> None:
         timeout=45.0,
         check=False,
     )
-    assert script_proc.returncode == 0, (
-        script_proc.stdout + "\n" + script_proc.stderr
-    )
+    assert script_proc.returncode == 0, script_proc.stdout + "\n" + script_proc.stderr
     out = script_proc.stdout.lower()
     assert "regression" in out
     assert "evolution" in out

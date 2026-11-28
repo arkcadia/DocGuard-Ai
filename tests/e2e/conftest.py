@@ -53,9 +53,7 @@ def get_docguard_bin() -> str:
     found = shutil.which("docguard")
     if found is not None:
         return found
-    raise FileNotFoundError(
-        "docguard console script not found in .venv/bin or PATH"
-    )
+    raise FileNotFoundError("docguard console script not found in .venv/bin or PATH")
 
 
 def get_python_bin() -> str:
@@ -147,9 +145,7 @@ def _extract_declared_cli_flags(help_text: str) -> set[str]:
             cleaned = tok.strip(",│")
             if not cleaned or cleaned == "/":
                 continue
-            if re.fullmatch(
-                r"-[A-Za-z0-9]|--[A-Za-z0-9][A-Za-z0-9-]*", cleaned
-            ):
+            if re.fullmatch(r"-[A-Za-z0-9]|--[A-Za-z0-9][A-Za-z0-9-]*", cleaned):
                 flags.add(cleaned)
             else:
                 break
@@ -205,9 +201,7 @@ def build_run_cli_args(
             args.append(fk_flag)
 
     if no_semantic:
-        ns_flag = pick_cli_flag(
-            "run", ["--no-semantic", "--deterministic-only", "--skip-semantic"]
-        )
+        ns_flag = pick_cli_flag("run", ["--no-semantic", "--deterministic-only", "--skip-semantic"])
         if ns_flag is not None:
             args.append(ns_flag)
 
@@ -264,12 +258,8 @@ def build_propose_cli_args(
     """Build `docguard propose` arguments resilient to dir/git options."""
     args: list[str] = ["propose"]
     if base_dir is not None and head_dir is not None:
-        bd_flag = pick_cli_flag(
-            "propose", ["--base-dir", "--base", "--old-dir", "--v1"]
-        )
-        hd_flag = pick_cli_flag(
-            "propose", ["--head-dir", "--head", "--new-dir", "--v2"]
-        )
+        bd_flag = pick_cli_flag("propose", ["--base-dir", "--base", "--old-dir", "--v1"])
+        hd_flag = pick_cli_flag("propose", ["--head-dir", "--head", "--new-dir", "--v2"])
         if bd_flag is not None and hd_flag is not None:
             args.extend([bd_flag, str(base_dir), hd_flag, str(head_dir)])
         else:
@@ -297,9 +287,7 @@ def build_propose_cli_args(
             args.extend([sr_flag, source_revision])
 
     if fake_llm:
-        fk_flag = pick_cli_flag(
-            "propose", ["--fake-llm", "--offline", "--use-fake-llm"]
-        )
+        fk_flag = pick_cli_flag("propose", ["--fake-llm", "--offline", "--use-fake-llm"])
         if fk_flag is not None:
             args.append(fk_flag)
 
@@ -318,9 +306,7 @@ def create_demo_app(
     env_backup = {
         "DEMO_ASSISTANT_DOCS_VERSION": os.environ.get("DEMO_ASSISTANT_DOCS_VERSION"),
         "DEMO_ASSISTANT_FAULT_MODE": os.environ.get("DEMO_ASSISTANT_FAULT_MODE"),
-        "DEMO_ASSISTANT_GENERATOR_MODE": os.environ.get(
-            "DEMO_ASSISTANT_GENERATOR_MODE"
-        ),
+        "DEMO_ASSISTANT_GENERATOR_MODE": os.environ.get("DEMO_ASSISTANT_GENERATOR_MODE"),
     }
     os.environ["DEMO_ASSISTANT_DOCS_VERSION"] = docs_version
     os.environ["DEMO_ASSISTANT_FAULT_MODE"] = fault_mode
@@ -340,9 +326,7 @@ def create_demo_app(
                 for name in ("latency_delay_s", "high_latency_s", "high_latency_ms"):
                     if name in sig.parameters:
                         kwargs[name] = (
-                            latency_delay_s * 1000.0
-                            if name.endswith("_ms")
-                            else latency_delay_s
+                            latency_delay_s * 1000.0 if name.endswith("_ms") else latency_delay_s
                         )
                         break
             return factory(**kwargs)
@@ -396,9 +380,7 @@ def run_demo_assistant_server(
             if not thread.is_alive():
                 raise RuntimeError("demo_assistant uvicorn thread exited prematurely")
             try:
-                resp = httpx.get(
-                    f"{base_url}/health", timeout=0.5, trust_env=False
-                )
+                resp = httpx.get(f"{base_url}/health", timeout=0.5, trust_env=False)
                 if resp.status_code == 200:
                     ready = True
                     break
@@ -687,9 +669,7 @@ def _drain_stream(stream: Any, sink: list[str]) -> threading.Thread:
 
 def _extract_server_port(text: str) -> int | None:
     """Extract an HTTP port announced in demo server startup logs."""
-    matches = re.findall(
-        r"http://(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]):(\d+)", text
-    )
+    matches = re.findall(r"http://(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]):(\d+)", text)
     for raw_port in reversed(matches):
         port = int(raw_port)
         if port > 1:
@@ -716,9 +696,7 @@ def build_demo_cli_args(
         if host_flag is not None:
             args.extend([host_flag, "127.0.0.1"])
         if serve_flag is None and port_flag is None:
-            fk = pick_cli_flag(
-                "demo", ["--fake-llm", "--offline", "--use-fake-llm"]
-            )
+            fk = pick_cli_flag("demo", ["--fake-llm", "--offline", "--use-fake-llm"])
             if fk is not None:
                 args.append(fk)
         return args, port, serve_flag is not None
@@ -800,16 +778,13 @@ def run_demo_subprocess(
                         )
                     ):
                         new_port = reserve_free_port()
-                        current_args = _replace_port_arg(
-                            current_args, current_port, new_port
-                        )
+                        current_args = _replace_port_arg(current_args, current_port, new_port)
                         current_port = new_port
                         retry_bind_conflict = True
                         break
                     if require_serve:
                         raise AssertionError(
-                            f"docguard demo server exited early ({proc.returncode}):\n"
-                            + output
+                            f"docguard demo server exited early ({proc.returncode}):\n" + output
                         )
                     assert proc.returncode == 0, output
                     assert output.strip() != "", "docguard demo produced no output"
@@ -858,15 +833,12 @@ def run_demo_subprocess(
                     )
                 ):
                     new_port = reserve_free_port()
-                    current_args = _replace_port_arg(
-                        current_args, current_port, new_port
-                    )
+                    current_args = _replace_port_arg(current_args, current_port, new_port)
                     current_port = new_port
                     continue
                 if require_serve:
                     raise AssertionError(
-                        f"docguard demo server exited early ({proc.returncode}):\n"
-                        + output
+                        f"docguard demo server exited early ({proc.returncode}):\n" + output
                     )
                 assert proc.returncode == 0, output
                 assert output.strip() != "", "docguard demo produced no output"
@@ -891,9 +863,7 @@ def run_demo_subprocess(
                 rc = proc.wait(timeout=5.0)
             reader.join(timeout=2.0)
             output = "".join(list(chunks))
-            assert rc in (0, -2, -15, 130), (
-                f"Unexpected exit code {rc} after SIGINT:\n" + output
-            )
+            assert rc in (0, -2, -15, 130), f"Unexpected exit code {rc} after SIGINT:\n" + output
             return DemoSubprocessResult(
                 mode="serve",
                 returncode=rc,
@@ -914,18 +884,14 @@ def run_demo_subprocess(
 class SyncASGITransport(httpx.BaseTransport):
     """Sync BaseTransport bridging httpx.Client to FastAPI ASGI apps."""
 
-    def __init__(
-        self, app: Any, *, raise_app_exceptions: bool = True
-    ) -> None:
+    def __init__(self, app: Any, *, raise_app_exceptions: bool = True) -> None:
         self._async_transport = httpx.ASGITransport(
             app=app, raise_app_exceptions=raise_app_exceptions
         )
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         async def _dispatch() -> httpx.Response:
-            response = await self._async_transport.handle_async_request(
-                request
-            )
+            response = await self._async_transport.handle_async_request(request)
             body = await response.aread()
             return httpx.Response(
                 status_code=response.status_code,

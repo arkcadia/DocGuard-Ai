@@ -700,11 +700,13 @@ def test_conftest_marker_expr_selects_handles_hyphenated_and_colon_markers() -> 
     assert selects("foo-bar or live_ollama", "live_ollama", {"live_ollama", "unit"}) is True
     assert selects("not (foo-bar or live_ollama)", "live_ollama", {"live_ollama", "unit"}) is False
     assert selects("tier:1 and live_ollama", "live_ollama", {"tier:1", "live_ollama"}) is True
-    assert selects(
-        "tier:1 and not (tier:2 or live_ollama)",
-        "live_ollama",
-        {"tier:1", "live_ollama"},
-    ) is False
+    assert (
+        selects(
+            "tier:1 and not (tier:2 or live_ollama)",
+            "live_ollama",
+            {"tier:1", "live_ollama"},
+        )
+        is False
+    )
     assert selects("not (foo-bar and not live_ollama)", "live_ollama", {"live_ollama"}) is True
     assert selects("(", "live_ollama", {"live_ollama"}) is False
-

@@ -140,20 +140,16 @@ def compare_reports(
         or not math.isfinite(score_drop_threshold)
         or not (0.0 <= float(score_drop_threshold) <= 1.0)
     ):
-        raise ValueError(
-            "score_drop_threshold must be a finite number between 0.0 and 1.0"
-        )
+        raise ValueError("score_drop_threshold must be a finite number between 0.0 and 1.0")
     threshold = float(score_drop_threshold)
 
     baseline_by_id = _index_results_by_id(baseline.results, "baseline")
     candidate_by_id = _index_results_by_id(candidate.results, "candidate")
 
     ordered_ids: list[str] = list(baseline_by_id.keys())
-    for cid in candidate_by_id:
-        if cid not in baseline_by_id:
-            ordered_ids.append(cid)
+    ordered_ids.extend(cid for cid in candidate_by_id if cid not in baseline_by_id)
 
-    counts: dict[CaseVerdict, int] = {verdict: 0 for verdict in CaseVerdict}
+    counts: dict[CaseVerdict, int] = dict.fromkeys(CaseVerdict, 0)
     case_diffs: list[CaseDiff] = []
 
     for cid in ordered_ids:
@@ -185,8 +181,7 @@ def compare_reports(
             candidate.metrics.latency_p95_ms - baseline.metrics.latency_p95_ms
         ),
         "total_estimated_tokens_delta": float(
-            candidate.metrics.total_estimated_tokens
-            - baseline.metrics.total_estimated_tokens
+            candidate.metrics.total_estimated_tokens - baseline.metrics.total_estimated_tokens
         ),
     }
 

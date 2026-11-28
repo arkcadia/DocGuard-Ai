@@ -186,11 +186,7 @@ class MarkdownRetriever:
             return
 
         md_files = sorted(
-            (
-                p
-                for p in self.docs_dir.iterdir()
-                if p.is_file() and p.suffix.lower() == ".md"
-            ),
+            (p for p in self.docs_dir.iterdir() if p.is_file() and p.suffix.lower() == ".md"),
             key=lambda p: p.name,
         )
         indexed: list[_IndexedChunk] = []
@@ -258,9 +254,7 @@ class MarkdownRetriever:
                 if term in chunk.heading_terms:
                     heading_hits += 1
                 idf = self._idf.get(term, 0.0)
-                denom = tf + self.k1 * (
-                    1.0 - self.b + self.b * (chunk.length / self._avgdl)
-                )
+                denom = tf + self.k1 * (1.0 - self.b + self.b * (chunk.length / self._avgdl))
                 bm25_score += idf * ((tf * (self.k1 + 1.0)) / denom)
 
             if matched_terms == 0 or bm25_score <= 0.0:

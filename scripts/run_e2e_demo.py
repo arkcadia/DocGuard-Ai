@@ -123,14 +123,10 @@ def _proposal_responder(_messages: Sequence[LLMMessage]) -> str:
                     "question": (
                         "How many daily API requests are included in the CloudPulse Free plan?"
                     ),
-                    "expected_answer": (
-                        "The CloudPulse Free plan includes 500 daily API requests."
-                    ),
+                    "expected_answer": "The CloudPulse Free plan includes 500 daily API requests.",
                     "required_keywords": ["500", "Free"],
                     "expected_sources": ["pricing.md"],
-                    "rationale": (
-                        "Free plan daily request quota increased from 100 to 500 in v2."
-                    ),
+                    "rationale": "Free plan daily request quota increased from 100 to 500 in v2.",
                     "diff_excerpt": "- 100 daily API requests\n+ 500 daily API requests",
                 },
                 {

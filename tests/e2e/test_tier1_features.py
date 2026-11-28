@@ -335,10 +335,7 @@ def test_t1_fa2_04_diff_report_all_case_verdict_values() -> None:
     }
     assert {v.value for v in verdicts} == expected_strings
 
-    diffs = [
-        CaseDiff(case_id=f"c-{i}", verdict=v, reason=v.value)
-        for i, v in enumerate(verdicts)
-    ]
+    diffs = [CaseDiff(case_id=f"c-{i}", verdict=v, reason=v.value) for i, v in enumerate(verdicts)]
     report = DiffReport(
         baseline_run_id="base",
         candidate_run_id="cand",
@@ -447,9 +444,7 @@ def test_t1_fa3_03_validate_loopback_when_allow_localhost_true() -> None:
         "http://localhost:8000",
         "http://[::1]:8000",
     ):
-        validated = validate_assistant_url(
-            url, allow_localhost=True, resolve_dns=False
-        )
+        validated = validate_assistant_url(url, allow_localhost=True, resolve_dns=False)
         assert validated.startswith("http://")
 
 
@@ -646,9 +641,7 @@ def test_t1_fa5_01_demo_assistant_health_v1_and_v2() -> None:
     """T1-FA5-01: GET /health returns expected metadata for v1 and v2."""
     for version in ("v1", "v2"):
         app = create_demo_app(docs_version=version, fault_mode="none")
-        with httpx.Client(
-            transport=SyncASGITransport(app), base_url="http://test"
-        ) as client:
+        with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
             res = client.get("/health")
         assert res.status_code == 200
         body = res.json()
@@ -662,9 +655,7 @@ def test_t1_fa5_01_demo_assistant_health_v1_and_v2() -> None:
 def test_t1_fa5_02_demo_assistant_v1_pricing_100() -> None:
     """T1-FA5-02: POST /ask on v1 answers 100 free daily requests."""
     app = create_demo_app(docs_version="v1", fault_mode="none")
-    with httpx.Client(
-        transport=SyncASGITransport(app), base_url="http://test"
-    ) as client:
+    with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
         res = client.post(
             "/ask",
             json={"question": "How many daily requests are in the Free plan?"},
@@ -682,12 +673,8 @@ def test_t1_fa5_03_demo_assistant_v2_pricing_500() -> None:
     v1_app = create_demo_app(docs_version="v1", fault_mode="none")
     v2_app = create_demo_app(docs_version="v2", fault_mode="none")
     with (
-        httpx.Client(
-            transport=SyncASGITransport(v1_app), base_url="http://test"
-        ) as c1,
-        httpx.Client(
-            transport=SyncASGITransport(v2_app), base_url="http://test"
-        ) as c2,
+        httpx.Client(transport=SyncASGITransport(v1_app), base_url="http://test") as c1,
+        httpx.Client(transport=SyncASGITransport(v2_app), base_url="http://test") as c2,
     ):
         r1 = c1.post("/ask", json={"question": "Free plan daily requests limit?"})
         r2 = c2.post("/ask", json={"question": "Free plan daily requests limit?"})
@@ -710,9 +697,7 @@ def test_t1_fa5_04_retriever_covers_distinct_cloudpulse_topics() -> None:
         "How do I complete the quickstart installation?",
     ]
     all_sources: set[str] = set()
-    with httpx.Client(
-        transport=SyncASGITransport(app), base_url="http://test"
-    ) as client:
+    with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
         for query in queries:
             res = client.post("/ask", json={"question": query})
             assert res.status_code == 200
@@ -726,9 +711,7 @@ def test_t1_fa5_05_retriever_is_deterministic() -> None:
     """T1-FA5-05: Identical queries produce identical chunks and sources."""
     app = create_demo_app(docs_version="v1", fault_mode="none")
     q = {"question": "What is the free plan daily request quota?"}
-    with httpx.Client(
-        transport=SyncASGITransport(app), base_url="http://test"
-    ) as client:
+    with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
         r1 = client.post("/ask", json=q).json()
         r2 = client.post("/ask", json=q).json()
     assert r1["sources"] == r2["sources"]
@@ -739,9 +722,7 @@ def test_t1_fa5_05_retriever_is_deterministic() -> None:
 def test_t1_fa5_06_fault_mode_stale_pricing_on_v2() -> None:
     """T1-FA5-06: stale_pricing on v2 emits stale 100 figure."""
     app = create_demo_app(docs_version="v2", fault_mode="none")
-    with httpx.Client(
-        transport=SyncASGITransport(app), base_url="http://test"
-    ) as client:
+    with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
         res = client.post(
             "/ask",
             json={
@@ -767,12 +748,8 @@ def test_t1_fa5_06_fault_mode_stale_pricing_on_v2() -> None:
 )
 def test_t1_fa5_07_fault_modes_behavior(fault_mode: str) -> None:
     """T1-FA5-07: Exercise missing_citation, wrong_fact, empty_answer, high_latency."""
-    app = create_demo_app(
-        docs_version="v1", fault_mode="none", latency_delay_s=0.15
-    )
-    with httpx.Client(
-        transport=SyncASGITransport(app), base_url="http://test"
-    ) as client:
+    app = create_demo_app(docs_version="v1", fault_mode="none", latency_delay_s=0.15)
+    with httpx.Client(transport=SyncASGITransport(app), base_url="http://test") as client:
         t0 = time.monotonic()
         res = client.post(
             "/ask",
@@ -941,9 +918,7 @@ def test_t1_fa6_05_semantic_eval_enforces_min_semantic_score() -> None:
         min_semantic_score=0.8,
     )
     llm = make_fake_llm(
-        responses=[
-            json.dumps({"passed": True, "score": 0.45, "reasoning": "Wrong number"})
-        ]
+        responses=[json.dumps({"passed": True, "score": 0.45, "reasoning": "Wrong number"})]
     )
     res = evaluate_semantic(
         case,
@@ -972,9 +947,7 @@ def test_t1_fa6_06_metrics_aggregator_multi_case() -> None:
             latency_ms=lat,
             error="boom" if i == 4 else None,
             deterministic=DeterministicResult(passed=(i < 3), score=1.0),
-            semantic=SemanticResult(
-                passed=(i < 3), score=0.9, estimated_tokens=20
-            ),
+            semantic=SemanticResult(passed=(i < 3), score=0.9, estimated_tokens=20),
             passed=(i < 3),
             score=0.9,
         )
@@ -1025,9 +998,7 @@ def test_t1_fa7_01_run_evaluation_full_v1_with_fake_llm() -> None:
     ds = load_cloudpulse_dataset("v1")
     app = create_demo_app(docs_version="v1", fault_mode="none")
     llm = make_fake_llm(
-        default_response=json.dumps(
-            {"passed": True, "score": 0.95, "reasoning": "Matches doc"}
-        )
+        default_response=json.dumps({"passed": True, "score": 0.95, "reasoning": "Matches doc"})
     )
     with SafeAssistantClient(
         "http://localhost:8000",
@@ -1353,9 +1324,7 @@ def test_t1_fa9_01_cli_run_writes_valid_run_report(tmp_path: Path) -> None:
             allow_localhost=True,
             fake_llm=True,
         )
-        proc = run_cli_subprocess(
-            args, env={"OLLAMA_BASE_URL": stub.base_url}
-        )
+        proc = run_cli_subprocess(args, env={"OLLAMA_BASE_URL": stub.base_url})
     assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr
     assert out_path.exists()
     report = RunReport.model_validate_json(out_path.read_text(encoding="utf-8"))
@@ -1376,9 +1345,7 @@ def test_t1_fa9_02_cli_run_no_semantic_mode(tmp_path: Path) -> None:
             fake_llm=True,
             no_semantic=True,
         )
-        proc = run_cli_subprocess(
-            args, env={"OLLAMA_BASE_URL": "http://127.0.0.1:1"}
-        )
+        proc = run_cli_subprocess(args, env={"OLLAMA_BASE_URL": "http://127.0.0.1:1"})
     assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr
     report = RunReport.model_validate_json(out_path.read_text(encoding="utf-8"))
     assert all(r.semantic is None for r in report.results)
@@ -1419,9 +1386,7 @@ def test_t1_fa9_04_cli_compare_exits_one_on_true_regression(
         _build_report("c", "v1", [("c1", False, 0.20, "v1")]).model_dump_json(),
         encoding="utf-8",
     )
-    args = build_compare_cli_args(
-        baseline=base_p, candidate=cand_p, output=diff_p
-    )
+    args = build_compare_cli_args(baseline=base_p, candidate=cand_p, output=diff_p)
     proc = run_cli_subprocess(args)
     assert proc.returncode == 1, proc.stdout + "\n" + proc.stderr
     diff = DiffReport.model_validate_json(diff_p.read_text(encoding="utf-8"))
@@ -1440,9 +1405,7 @@ def test_t1_fa9_05_cli_propose_directory_diff(tmp_path: Path) -> None:
             output=out_p,
             fake_llm=True,
         )
-        proc = run_cli_subprocess(
-            args, env={"OLLAMA_BASE_URL": stub.base_url}
-        )
+        proc = run_cli_subprocess(args, env={"OLLAMA_BASE_URL": stub.base_url})
     assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr
     batch = ProposalBatch.model_validate_json(out_p.read_text(encoding="utf-8"))
     assert len(batch.changed_files) >= 1
@@ -1466,9 +1429,7 @@ def test_t1_fa9_06_cli_propose_git_refs(
             source_revision="v2",
             fake_llm=True,
         )
-        proc = run_cli_subprocess(
-            args, cwd=repo, env={"OLLAMA_BASE_URL": stub.base_url}
-        )
+        proc = run_cli_subprocess(args, cwd=repo, env={"OLLAMA_BASE_URL": stub.base_url})
     assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr
     batch = ProposalBatch.model_validate_json(out_p.read_text(encoding="utf-8"))
     assert batch.source_revision == "v2"

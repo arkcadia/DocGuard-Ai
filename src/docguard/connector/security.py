@@ -32,9 +32,7 @@ def _validate_ip(
     if ip.is_loopback:
         if allow_localhost:
             return
-        raise SSRFError(
-            f"Loopback address {ip} ({source}) is blocked when allow_localhost=False"
-        )
+        raise SSRFError(f"Loopback address {ip} ({source}) is blocked when allow_localhost=False")
 
     if (
         ip.is_unspecified
@@ -46,9 +44,7 @@ def _validate_ip(
         or (isinstance(ip, ipaddress.IPv4Address) and ip in _CGNAT_NETWORK)
         or not ip.is_global
     ):
-        raise SSRFError(
-            f"Non-public IP address {ip} ({source}) is blocked by SSRF policy"
-        )
+        raise SSRFError(f"Non-public IP address {ip} ({source}) is blocked by SSRF policy")
 
     if isinstance(ip, ipaddress.IPv6Address):
         if ip.sixtofour is not None:
@@ -70,9 +66,7 @@ def _validate_ip(
                 source=f"Teredo client IPv4 in {ip} ({source})",
             )
         if ip in _NAT64_LOCAL_NETWORK:
-            raise SSRFError(
-                f"Local-use NAT64 address {ip} ({source}) is blocked by SSRF policy"
-            )
+            raise SSRFError(f"Local-use NAT64 address {ip} ({source}) is blocked by SSRF policy")
         if ip in _NAT64_WELL_KNOWN_NETWORK:
             embedded_v4 = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
             _validate_ip(
@@ -160,9 +154,7 @@ def resolve_and_validate_host(
         or host_norm.endswith(".localhost")
     )
     if is_localhost_name and not allow_localhost:
-        raise SSRFError(
-            f"Localhost hostname {host_norm!r} is blocked when allow_localhost=False"
-        )
+        raise SSRFError(f"Localhost hostname {host_norm!r} is blocked when allow_localhost=False")
 
     try:
         addrinfo = socket.getaddrinfo(
@@ -295,12 +287,9 @@ def validate_assistant_url(
             raise SSRFError(f"Invalid or non-IDNA hostname {raw_host!r}: {exc}") from exc
 
         if any(
-            ch in "/?#@[]:\\" or ch.isspace() or ord(ch) < 32 or ord(ch) == 127
-            for ch in ascii_host
+            ch in "/?#@[]:\\" or ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in ascii_host
         ):
-            raise SSRFError(
-                f"Normalized hostname {ascii_host!r} contains disallowed characters"
-            )
+            raise SSRFError(f"Normalized hostname {ascii_host!r} contains disallowed characters")
 
         host_norm = ascii_host.rstrip(".").lower()
 

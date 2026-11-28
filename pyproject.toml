@@ -6,7 +6,22 @@ build-backend = "setuptools.build_meta"
 name = "docguard"
 version = "0.1.0"
 description = "DocGuard AI — regression-testing engine for documentation-grounded RAG AI assistants"
+readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
+keywords = ["rag", "llm", "evaluation", "regression-testing", "ollama", "cli"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
 dependencies = [
     "pydantic>=2.7",
     "httpx>=0.27",

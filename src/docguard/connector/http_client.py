@@ -178,7 +178,6 @@ class SafeAssistantClient:
         self.allow_localhost: bool = allow_localhost
         self.timeout: float = float(timeout)
         self.resolve_dns: bool = resolve_dns
-        self._uses_custom_transport: bool = transport is not None
         effective_transport: httpx.BaseTransport = (
             transport
             if transport is not None
@@ -267,8 +266,7 @@ class SafeAssistantClient:
                 http_status=response.status_code,
                 latency_ms=latency_ms,
                 error=(
-                    f"Redirect blocked by SSRF policy "
-                    f"(HTTP {response.status_code} -> {location!r})"
+                    f"Redirect blocked by SSRF policy (HTTP {response.status_code} -> {location!r})"
                 ),
             )
 

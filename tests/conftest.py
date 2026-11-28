@@ -1,4 +1,4 @@
-"""Pytest configuration and shared M1 fixtures for DocGuard AI."""
+"""Pytest configuration and shared test fixtures for DocGuard AI."""
 
 from __future__ import annotations
 
@@ -99,9 +99,7 @@ def _has_positive_target_ref(
 ) -> bool:
     """Return True if `target` appears under an even number of `not` operators."""
     if isinstance(node, ast.Expression):
-        return _has_positive_target_ref(
-            node.body, target, negated=negated, alias_map=alias_map
-        )
+        return _has_positive_target_ref(node.body, target, negated=negated, alias_map=alias_map)
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
         return _has_positive_target_ref(
             node.operand, target, negated=not negated, alias_map=alias_map
@@ -157,9 +155,9 @@ def _marker_expr_selects(markexpr: str, target: str, item_markers: set[str]) -> 
     try:
         sanitized, alias_map = _sanitize_marker_expr(stripped)
         tree = ast.parse(sanitized, mode="eval")
-        return _has_positive_target_ref(
-            tree, target, alias_map=alias_map
-        ) and _eval_marker_ast(tree, item_markers, alias_map=alias_map)
+        return _has_positive_target_ref(tree, target, alias_map=alias_map) and _eval_marker_ast(
+            tree, item_markers, alias_map=alias_map
+        )
     except (SyntaxError, ValueError):
         return False
 

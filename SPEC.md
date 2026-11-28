@@ -40,9 +40,9 @@ Do **not** implement any of the following in this prototype:
 
 ---
 
-## 3. Repository Layout & Module Ownership Boundaries
+## 3. Repository Layout & Module Boundaries
 
-Keep module boundaries strict so parallel workers never edit overlapping files:
+Module boundaries are kept explicit and decoupled by responsibility:
 
 ```text
 docguard/
@@ -105,7 +105,9 @@ docguard/
     │   ├── test_semantic_eval.py
     │   ├── test_comparator.py
     │   └── test_doc_diff_and_proposals.py
-    └── integration/
-        ├── test_demo_assistant.py
-        ├── test_runner_e2e.py
-        └── test_live_ollama.py   # Marked @pytest.mark.live_ollama
+    ├── integration/
+    │   ├── test_demo_assistant.py
+    │   ├── test_runner_e2e.py
+    │   └── test_live_ollama.py   # Marked @pytest.mark.live_ollama
+    └── e2e/                      # Multi-tier end-to-end verification suite
+```

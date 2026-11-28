@@ -131,14 +131,10 @@ def test_evaluate_deterministic_http_2xx_passes_and_none_omits_http_check(
         expected_sources=[],
         max_latency_ms=None,
     )
-    res_201 = evaluate_deterministic(
-        case, _make_response(answer="100 requests", http_status=201)
-    )
+    res_201 = evaluate_deterministic(case, _make_response(answer="100 requests", http_status=201))
     assert res_201.passed is True
 
-    res_none = evaluate_deterministic(
-        case, _make_response(answer="100 requests", http_status=None)
-    )
+    res_none = evaluate_deterministic(case, _make_response(answer="100 requests", http_status=None))
     assert res_none.passed is True
     assert all(chk.name != "http_status" for chk in res_none.checks)
 

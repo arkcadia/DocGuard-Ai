@@ -173,6 +173,7 @@ ollama pull qwen2.5:7b
 
 ```bash
 .venv/bin/ruff check .
+.venv/bin/ruff format --check .
 .venv/bin/mypy
 .venv/bin/mypy --strict scripts/run_e2e_demo.py
 ```
@@ -187,3 +188,9 @@ Per `SPEC.md`, the following are intentionally out of scope for this local CLI p
 - PostgreSQL, SQLAlchemy, Alembic, pgvector, Redis, or Celery.
 - GitHub OAuth Apps, GitHub API webhook servers, or GitHub Actions YAML workflows.
 - Docker Compose orchestration, Kubernetes, LangGraph, or MCP servers.
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).

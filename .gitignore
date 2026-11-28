@@ -16,10 +16,12 @@ __pycache__/
 dist/
 build/
 
-# Testing & coverage
+# Testing, coverage & generated reports
 .docguard_tmp/
 .coverage
 htmlcov/
+reports/
+graphify-out/
 
 # Environment & OS files
 .env

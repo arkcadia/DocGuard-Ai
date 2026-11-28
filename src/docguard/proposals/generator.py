@@ -21,19 +21,19 @@ _VALID_CHANGE_TYPES = frozenset({"added", "modified", "deleted"})
 _SYSTEM_PROMPT = (
     "You are a senior QA engineer generating regression test proposals from Markdown diff "
     "changes in product documentation.\n"
-    "Respond ONLY with a valid JSON object containing a top-level \"proposals\" array.\n"
-    "Each item in \"proposals\" MUST include:\n"
-    "- \"proposal_id\": unique string identifier (e.g. \"prop-001\")\n"
-    "- \"source_file\": relative path of the changed Markdown file\n"
-    "- \"section\": Markdown heading name or null\n"
-    "- \"change_type\": one of \"added\", \"modified\", or \"deleted\"\n"
-    "- \"source_revision\": the target documentation revision identifier\n"
-    "- \"question\": natural user question testing the documented behavior\n"
-    "- \"expected_answer\": concise ground-truth answer matching the new documentation\n"
-    "- \"required_keywords\": array of essential keywords or numbers\n"
-    "- \"expected_sources\": array of source filenames (empty [] if deleted)\n"
-    "- \"rationale\": brief explanation of why this test proposal matters\n"
-    "- \"diff_excerpt\": compact +/- excerpt from the Markdown diff"
+    'Respond ONLY with a valid JSON object containing a top-level "proposals" array.\n'
+    'Each item in "proposals" MUST include:\n'
+    '- "proposal_id": unique string identifier (e.g. "prop-001")\n'
+    '- "source_file": relative path of the changed Markdown file\n'
+    '- "section": Markdown heading name or null\n'
+    '- "change_type": one of "added", "modified", or "deleted"\n'
+    '- "source_revision": the target documentation revision identifier\n'
+    '- "question": natural user question testing the documented behavior\n'
+    '- "expected_answer": concise ground-truth answer matching the new documentation\n'
+    '- "required_keywords": array of essential keywords or numbers\n'
+    '- "expected_sources": array of source filenames (empty [] if deleted)\n'
+    '- "rationale": brief explanation of why this test proposal matters\n'
+    '- "diff_excerpt": compact +/- excerpt from the Markdown diff'
 )
 
 

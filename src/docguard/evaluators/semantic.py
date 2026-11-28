@@ -195,11 +195,7 @@ def evaluate_semantic(
     passed = judge_passed and (score >= case.min_semantic_score)
 
     raw_reasoning = payload.get("reasoning", "")
-    reasoning = (
-        raw_reasoning.strip()
-        if isinstance(raw_reasoning, str)
-        else str(raw_reasoning)
-    )
+    reasoning = raw_reasoning.strip() if isinstance(raw_reasoning, str) else str(raw_reasoning)
 
     return SemanticResult(
         passed=passed,

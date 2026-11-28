@@ -282,9 +282,7 @@ def test_fault_modes_resilient_continuation_and_technical_metrics() -> None:
 
     # 4. high_latency with max_latency_ms=50ms and server delay=0.12s
     with (
-        _run_real_server(
-            docs_version="v1", fault_mode="high_latency", latency_delay_s=0.12
-        ) as url,
+        _run_real_server(docs_version="v1", fault_mode="high_latency", latency_delay_s=0.12) as url,
         SafeAssistantClient(url, allow_localhost=True) as client,
     ):
         r_lat = run_evaluation(subset, client, llm=None, use_semantic=False)
@@ -396,9 +394,7 @@ def test_ollama_provider_mock_transport_wired_into_run_evaluation() -> None:
         _run_real_server(docs_version="v1", fault_mode="none") as url,
         SafeAssistantClient(url, allow_localhost=True) as client,
     ):
-        report = run_evaluation(
-            subset, client, ollama, use_semantic=True, model="qwen2.5:14b"
-        )
+        report = run_evaluation(subset, client, ollama, use_semantic=True, model="qwen2.5:14b")
 
     assert len(wire_requests) == 3
     for payload in wire_requests:

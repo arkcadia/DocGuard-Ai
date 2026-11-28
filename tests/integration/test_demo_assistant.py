@@ -207,9 +207,7 @@ def test_health_resolves_env_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEMO_ASSISTANT_FAULT_MODE", "missing_citation")
     monkeypatch.setenv("DEMO_ASSISTANT_LATENCY_MS", "150")
 
-    with _run_real_server(
-        docs_version=None, generator_mode=None, fault_mode=None
-    ) as base_url:
+    with _run_real_server(docs_version=None, generator_mode=None, fault_mode=None) as base_url:
         resp = httpx.get(f"{base_url}/health", timeout=5.0, trust_env=False)
     assert resp.status_code == 200
     assert resp.json()["docs_version"] == "v2"
@@ -287,9 +285,7 @@ def test_all_fault_modes_and_precedence() -> None:
     """Verify none, wrong_fact, missing_citation, empty_answer, high_latency, http_500."""
     ds_v1 = _load_dataset("v1")
     with (
-        _run_real_server(
-            docs_version="v1", fault_mode="none", latency_delay_s=0.12
-        ) as base_url,
+        _run_real_server(docs_version="v1", fault_mode="none", latency_delay_s=0.12) as base_url,
         httpx.Client(base_url=base_url, timeout=5.0, trust_env=False) as client,
     ):
         # 1. missing_citation via header
@@ -367,15 +363,11 @@ def test_validation_and_edge_inputs_on_real_server() -> None:
             assert resp.status_code == 422
 
         assert (
-            client.post(
-                "/ask", json={"question": "Free plan?", "docs_version": "v99"}
-            ).status_code
+            client.post("/ask", json={"question": "Free plan?", "docs_version": "v99"}).status_code
             == 422
         )
         assert (
-            client.post(
-                "/ask", json={"question": "Free plan?", "fault_mode": "bogus"}
-            ).status_code
+            client.post("/ask", json={"question": "Free plan?", "fault_mode": "bogus"}).status_code
             == 422
         )
         assert (
@@ -388,9 +380,7 @@ def test_validation_and_edge_inputs_on_real_server() -> None:
         )
 
         # Zero lexical overlap returns 200 with empty chunks & sources
-        r_zero = client.post(
-            "/ask", json={"question": "xylophone quantum banana"}
-        )
+        r_zero = client.post("/ask", json={"question": "xylophone quantum banana"})
         assert r_zero.status_code == 200
         z_data = r_zero.json()
         assert z_data["retrieved_chunks"] == []
@@ -439,14 +429,10 @@ def test_ollama_mode_surfaces_errors_and_calls_local_stub(
     """Ollama mode returns >=500 when unreachable/malformed and works with local HTTP stub."""
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:1")
     with (
-        _run_real_server(
-            docs_version="v1", generator_mode="ollama", fault_mode="none"
-        ) as base_url,
+        _run_real_server(docs_version="v1", generator_mode="ollama", fault_mode="none") as base_url,
         httpx.Client(base_url=base_url, timeout=5.0, trust_env=False) as client,
     ):
-        err_resp = client.post(
-            "/ask", json={"question": "How many daily requests in Free plan?"}
-        )
+        err_resp = client.post("/ask", json={"question": "How many daily requests in Free plan?"})
         assert err_resp.status_code >= 500
 
     with _run_ollama_stub(status_code=503) as (stub_url, _):
@@ -457,9 +443,7 @@ def test_ollama_mode_surfaces_errors_and_calls_local_stub(
             ) as base_url,
             httpx.Client(base_url=base_url, timeout=5.0, trust_env=False) as client,
         ):
-            bad_status_resp = client.post(
-                "/ask", json={"question": "Free plan daily requests?"}
-            )
+            bad_status_resp = client.post("/ask", json={"question": "Free plan daily requests?"})
             assert bad_status_resp.status_code >= 500
 
     with _run_ollama_stub(status_code=200, raw_body=b"not-json") as (stub_url, _):
@@ -470,9 +454,7 @@ def test_ollama_mode_surfaces_errors_and_calls_local_stub(
             ) as base_url,
             httpx.Client(base_url=base_url, timeout=5.0, trust_env=False) as client,
         ):
-            bad_json_resp = client.post(
-                "/ask", json={"question": "Free plan daily requests?"}
-            )
+            bad_json_resp = client.post("/ask", json={"question": "Free plan daily requests?"})
             assert bad_json_resp.status_code >= 500
 
     with _run_ollama_stub(
@@ -486,9 +468,7 @@ def test_ollama_mode_surfaces_errors_and_calls_local_stub(
             ) as base_url,
             httpx.Client(base_url=base_url, timeout=5.0, trust_env=False) as client,
         ):
-            ok_resp = client.post(
-                "/ask", json={"question": "Free plan daily requests?"}
-            )
+            ok_resp = client.post("/ask", json={"question": "Free plan daily requests?"})
         assert ok_resp.status_code == 200
         body = ok_resp.json()
         assert "100" in body["answer"]
@@ -513,9 +493,7 @@ def test_paraphrase_free_calls_per_day_retrieves_free_plan(
         _run_real_server(docs_version=version, fault_mode="none") as base_url,
         httpx.Client(base_url=base_url, timeout=5.0, trust_env=False) as client,
     ):
-        resp = client.post(
-            "/ask", json={"question": "how many free API calls per day"}
-        )
+        resp = client.post("/ask", json={"question": "how many free API calls per day"})
     assert resp.status_code == 200
     data = resp.json()
     assert data["retrieved_chunks"]
@@ -545,9 +523,7 @@ def test_stale_pricing_does_not_hijack_pro_free_trial_queries() -> None:
                 )
             },
         )
-        free_para_resp = client.post(
-            "/ask", json={"question": "how many free API calls per day"}
-        )
+        free_para_resp = client.post("/ask", json={"question": "how many free API calls per day"})
 
     for resp in (pro_resp, pro_detail_resp):
         assert resp.status_code == 200

@@ -84,9 +84,7 @@ def _resolve_latency_delay_s(latency_delay_s: float | None) -> float:
         raw_ms = os.environ.get("DEMO_ASSISTANT_LATENCY_MS", "200").strip()
         resolved = float(raw_ms) / 1000.0
     if not math.isfinite(resolved) or resolved < 0.0:
-        raise ValueError(
-            f"latency_delay_s must be a non-negative finite number, got {resolved}"
-        )
+        raise ValueError(f"latency_delay_s must be a non-negative finite number, got {resolved}")
     return resolved
 
 
@@ -114,9 +112,7 @@ def create_app(
         else os.environ.get("DEMO_ASSISTANT_FAULT_MODE", "none")
     )
     resolved_docs_root = (
-        Path(docs_root)
-        if docs_root is not None
-        else Path(__file__).resolve().parent / "docs"
+        Path(docs_root) if docs_root is not None else Path(__file__).resolve().parent / "docs"
     )
     resolved_latency_s = _resolve_latency_delay_s(latency_delay_s)
 

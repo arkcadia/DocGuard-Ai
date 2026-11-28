@@ -125,9 +125,7 @@ def test_semantic_eval_enforces_min_semantic_score_and_judge_verdict(
             0.88,
         ),
         (
-            "```\n"
-            '{"passed": true, "score": 0.81, "reasoning": "Unlabeled fence"}'
-            "\n```",
+            '```\n{"passed": true, "score": 0.81, "reasoning": "Unlabeled fence"}\n```',
             0.81,
         ),
         (

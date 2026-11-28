@@ -101,9 +101,7 @@ def generate_ollama_answer(
         hostname = parsed.hostname
         port = parsed.port
     except ValueError as exc:
-        raise GeneratorError(
-            f"Invalid Ollama base URL {resolved_base_url!r}: {exc}"
-        ) from exc
+        raise GeneratorError(f"Invalid Ollama base URL {resolved_base_url!r}: {exc}") from exc
 
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or not hostname:
         raise GeneratorError(f"Invalid Ollama base URL {resolved_base_url!r}")
@@ -116,9 +114,7 @@ def generate_ollama_answer(
         httpx.URL(resolved_base_url)
         httpx.URL(f"{resolved_base_url}/api/chat")
     except httpx.InvalidURL as exc:
-        raise GeneratorError(
-            f"Invalid Ollama base URL {resolved_base_url!r}: {exc}"
-        ) from exc
+        raise GeneratorError(f"Invalid Ollama base URL {resolved_base_url!r}: {exc}") from exc
 
     resolved_model = (
         (model.strip() if model is not None else "")
@@ -127,9 +123,7 @@ def generate_ollama_answer(
     )
 
     if chunks:
-        context_parts = [
-            f"[{c.source_file} — {c.heading}]\n{c.content}" for c in chunks
-        ]
+        context_parts = [f"[{c.source_file} — {c.heading}]\n{c.content}" for c in chunks]
         context_block = "\n\n".join(context_parts)
     else:
         context_block = "No matching documentation sections were retrieved."
@@ -159,14 +153,10 @@ def generate_ollama_answer(
                 },
             )
     except (httpx.HTTPError, httpx.InvalidURL) as exc:
-        raise GeneratorError(
-            f"Ollama request failed against {resolved_base_url}: {exc}"
-        ) from exc
+        raise GeneratorError(f"Ollama request failed against {resolved_base_url}: {exc}") from exc
 
     if response.status_code != 200:
-        raise GeneratorError(
-            f"Ollama returned HTTP {response.status_code}: {response.text}"
-        )
+        raise GeneratorError(f"Ollama returned HTTP {response.status_code}: {response.text}")
 
     try:
         payload = json.loads(
@@ -204,8 +194,7 @@ def _is_free_pricing_query(
             return False
         return "free" in top.heading.lower()
     return "free" in q_lower and any(
-        term in q_lower
-        for term in ("request", "daily", "limit", "quota", "plan", "pricing")
+        term in q_lower for term in ("request", "daily", "limit", "quota", "plan", "pricing")
     )
 
 

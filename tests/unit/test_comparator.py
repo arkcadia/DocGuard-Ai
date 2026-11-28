@@ -247,12 +247,8 @@ def test_compare_reports_empty_reports_and_metrics_delta() -> None:
     base = _make_report(
         "b",
         results=[
-            _make_case_result(
-                "c1", passed=True, score=0.80, latency_ms=20.0, estimated_tokens=100
-            ),
-            _make_case_result(
-                "c2", passed=True, score=1.00, latency_ms=40.0, estimated_tokens=150
-            ),
+            _make_case_result("c1", passed=True, score=0.80, latency_ms=20.0, estimated_tokens=100),
+            _make_case_result("c2", passed=True, score=1.00, latency_ms=40.0, estimated_tokens=150),
         ],
     )
     cand = _make_report(
@@ -266,9 +262,7 @@ def test_compare_reports_empty_reports_and_metrics_delta() -> None:
                 error="HTTP 500",
                 estimated_tokens=50,
             ),
-            _make_case_result(
-                "c2", passed=True, score=1.00, latency_ms=80.0, estimated_tokens=200
-            ),
+            _make_case_result("c2", passed=True, score=1.00, latency_ms=80.0, estimated_tokens=200),
         ],
     )
     delta_diff = compare_reports(base, cand)

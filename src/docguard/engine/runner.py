@@ -87,9 +87,7 @@ class EvaluationRunner:
             else 0.0
         )
         overall_score = (
-            _clamp_unit(sum(r.score for r in results) / len(results))
-            if results
-            else 0.0
+            _clamp_unit(sum(r.score for r in results) / len(results)) if results else 0.0
         )
 
         return RunReport(
