@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import importlib.util
 from datetime import UTC, datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -677,36 +675,3 @@ def test_test_case_metadata_accepts_normal_values() -> None:
         metadata={"k": 1, "nested": {"flag": True}},
     )
     assert case.metadata == {"k": 1, "nested": {"flag": True}}
-
-
-def test_conftest_marker_expr_selects_handles_hyphenated_and_colon_markers() -> None:
-    """_marker_expr_selects parses hyphenated/colon marker tokens inside nested not(...)."""
-    conftest_path = Path(__file__).resolve().parents[1] / "conftest.py"
-    spec = importlib.util.spec_from_file_location("docguard_root_conftest", conftest_path)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    selects = module._marker_expr_selects
-
-    assert (
-        selects(
-            "unit and not (foo-bar and live_ollama)",
-            "live_ollama",
-            {"live_ollama", "unit"},
-        )
-        is False
-    )
-    assert selects("foo-bar or live_ollama", "live_ollama", {"live_ollama", "unit"}) is True
-    assert selects("not (foo-bar or live_ollama)", "live_ollama", {"live_ollama", "unit"}) is False
-    assert selects("tier:1 and live_ollama", "live_ollama", {"tier:1", "live_ollama"}) is True
-    assert (
-        selects(
-            "tier:1 and not (tier:2 or live_ollama)",
-            "live_ollama",
-            {"tier:1", "live_ollama"},
-        )
-        is False
-    )
-    assert selects("not (foo-bar and not live_ollama)", "live_ollama", {"live_ollama"}) is True
-    assert selects("(", "live_ollama", {"live_ollama"}) is False

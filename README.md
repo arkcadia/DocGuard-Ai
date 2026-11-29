@@ -148,7 +148,7 @@ The script boots ephemeral `demo_assistant` HTTP servers on `127.0.0.1`, exercis
 
 ### Offline Automated Test Suite (Default)
 
-All default unit, integration, and E2E tests run **100% offline** with no Ollama daemon required (live Ollama smoke tests are skipped automatically):
+All default unit and integration tests run **100% offline** with no Ollama daemon required (live Ollama smoke tests are skipped automatically):
 
 ```bash
 .venv/bin/pytest
@@ -180,14 +180,12 @@ ollama pull qwen2.5:7b
 
 ---
 
-## Explicit Non-Goals (Prototype Scope)
+## Design Scope
 
-Per `SPEC.md`, the following are intentionally out of scope for this local CLI prototype:
-- Frontend / React / Tailwind dashboard or any web UI.
-- Login, authentication, user accounts, RBAC, or multi-tenancy.
-- PostgreSQL, SQLAlchemy, Alembic, pgvector, Redis, or Celery.
-- GitHub OAuth Apps, GitHub API webhook servers, or GitHub Actions YAML workflows.
-- Docker Compose orchestration, Kubernetes, LangGraph, or MCP servers.
+DocGuard AI is intentionally designed as a lightweight, self-contained local CLI tool with zero external infrastructure requirements:
+- **No database or cloud lock-in**: Datasets, run reports, diff reports, and test proposals are plain Pydantic-validated JSON files that work directly in local workflows and CI pipelines.
+- **Offline-first & local-model friendly**: Works completely offline using deterministic assertions + `FakeLLMProvider`, or with local models via Ollama (`qwen2.5:7b`).
+- **Focused scope**: Does not bundle a web UI, auth/multi-tenancy layer, or external vector store — keeping the core evaluation, comparison, and diff-to-proposal engine small and easy to inspect.
 
 ---
 

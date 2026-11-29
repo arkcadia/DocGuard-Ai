@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import ast
-import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,140 +41,24 @@ def pytest_configure(config: pytest.Config) -> None:
     )
 
 
-_MARKER_TOKEN_RE = re.compile(
-    r"""
-    \s+
-    | '[^']*'
-    | "[^"]*"
-    | [()=,]
-    | [^\s()=,"']+
-    """,
-    re.VERBOSE,
-)
-
-
-def _sanitize_marker_expr(markexpr: str) -> tuple[str, dict[str, str]]:
-    """Replace marker tokens (including hyphenated/colon names) with valid Python identifiers."""
-    tokens: list[str] = []
-    pos = 0
-    for match in _MARKER_TOKEN_RE.finditer(markexpr):
-        if match.start() != pos:
-            raise ValueError(f"Unexpected token in marker expression at index {pos}")
-        pos = match.end()
-        tok = match.group(0)
-        if not tok.isspace():
-            tokens.append(tok)
-    if pos != len(markexpr):
-        raise ValueError(f"Invalid syntax in marker expression at index {pos}")
-
-    alias_to_marker: dict[str, str] = {}
-    marker_to_alias: dict[str, str] = {}
-    out_tokens: list[str] = []
-    for i, tok in enumerate(tokens):
-        if tok in {"(", ")", "=", ",", "and", "or", "not"} or tok[0] in {"'", '"'}:
-            out_tokens.append(tok)
-            continue
-        prev_tok = tokens[i - 1] if i > 0 else None
-        next_tok = tokens[i + 1] if i + 1 < len(tokens) else None
-        if prev_tok == "=" or next_tok == "=":
-            out_tokens.append(tok)
-            continue
-        alias = marker_to_alias.get(tok)
-        if alias is None:
-            alias = f"__docguard_marker_{len(marker_to_alias)}"
-            marker_to_alias[tok] = alias
-            alias_to_marker[alias] = tok
-        out_tokens.append(alias)
-    return " ".join(out_tokens), alias_to_marker
-
-
-def _has_positive_target_ref(
-    node: ast.AST,
-    target: str,
-    *,
-    negated: bool = False,
-    alias_map: dict[str, str] | None = None,
-) -> bool:
-    """Return True if `target` appears under an even number of `not` operators."""
-    if isinstance(node, ast.Expression):
-        return _has_positive_target_ref(node.body, target, negated=negated, alias_map=alias_map)
-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
-        return _has_positive_target_ref(
-            node.operand, target, negated=not negated, alias_map=alias_map
-        )
-    if isinstance(node, ast.BoolOp):
-        return any(
-            _has_positive_target_ref(val, target, negated=negated, alias_map=alias_map)
-            for val in node.values
-        )
-    if isinstance(node, ast.Name):
-        marker_name = alias_map.get(node.id, node.id) if alias_map else node.id
-        return marker_name == target and not negated
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-        marker_name = alias_map.get(node.func.id, node.func.id) if alias_map else node.func.id
-        return marker_name == target and not negated
-    raise ValueError(f"Unsupported AST node in marker expression: {type(node).__name__}")
-
-
-def _eval_marker_ast(
-    node: ast.AST,
-    item_markers: set[str],
-    *,
-    alias_map: dict[str, str] | None = None,
-) -> bool:
-    """Evaluate a boolean marker AST against an item's marker names."""
-    if isinstance(node, ast.Expression):
-        return _eval_marker_ast(node.body, item_markers, alias_map=alias_map)
-    if isinstance(node, ast.BoolOp):
-        if isinstance(node.op, ast.And):
-            return all(
-                _eval_marker_ast(val, item_markers, alias_map=alias_map) for val in node.values
-            )
-        if isinstance(node.op, ast.Or):
-            return any(
-                _eval_marker_ast(val, item_markers, alias_map=alias_map) for val in node.values
-            )
-    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
-        return not _eval_marker_ast(node.operand, item_markers, alias_map=alias_map)
-    if isinstance(node, ast.Name):
-        marker_name = alias_map.get(node.id, node.id) if alias_map else node.id
-        return marker_name in item_markers
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-        marker_name = alias_map.get(node.func.id, node.func.id) if alias_map else node.func.id
-        return marker_name in item_markers
-    raise ValueError(f"Unsupported AST node in marker expression: {type(node).__name__}")
-
-
-def _marker_expr_selects(markexpr: str, target: str, item_markers: set[str]) -> bool:
-    """Return True iff `markexpr` positively selects `target` for the given item."""
-    stripped = markexpr.strip()
-    if not stripped:
-        return False
-    try:
-        sanitized, alias_map = _sanitize_marker_expr(stripped)
-        tree = ast.parse(sanitized, mode="eval")
-        return _has_positive_target_ref(tree, target, alias_map=alias_map) and _eval_marker_ast(
-            tree, item_markers, alias_map=alias_map
-        )
-    except (SyntaxError, ValueError):
-        return False
-
-
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     """Skip @pytest.mark.live_ollama tests unless explicitly requested."""
     if config.getoption("--live-ollama"):
         return
 
     markexpr = str(config.getoption("-m") or "")
+    tokens = markexpr.replace("(", " ").replace(")", " ").split()
+    explicitly_selected = "live_ollama" in tokens and not (
+        len(tokens) >= 2 and tokens[tokens.index("live_ollama") - 1] == "not"
+    )
+    if explicitly_selected:
+        return
+
     skip_live = pytest.mark.skip(
         reason="Skipped by default (offline test policy); pass --live-ollama or -m live_ollama",
     )
-
     for item in items:
-        item_markers = {marker.name for marker in item.iter_markers()}
-        if "live_ollama" in item_markers and not _marker_expr_selects(
-            markexpr, "live_ollama", item_markers
-        ):
+        if "live_ollama" in item.keywords:
             item.add_marker(skip_live)
 
 

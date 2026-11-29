@@ -4,24 +4,15 @@ from __future__ import annotations
 
 import json
 import math
-import socket
 import time
-import weakref
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from types import TracebackType
 from typing import Any, Self
 
-import httpcore
 import httpx
-from httpcore._backends.base import SOCKET_OPTION
-from httpcore._backends.sync import SyncStream
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from docguard.connector.security import (
-    SSRFError,
-    resolve_and_validate_host,
-    validate_assistant_url,
-)
+from docguard.connector.security import SSRFError, validate_assistant_url
 
 
 class AssistantResponse(BaseModel):
@@ -71,84 +62,6 @@ def _extract_error_detail(response: httpx.Response) -> str:
     return text[:300] if text else ""
 
 
-class _SSRFSafeSyncBackend(httpcore.SyncBackend):
-    """Sync network backend performing single-lookup SSRF validation and IP pinning."""
-
-    def __init__(self, *, allow_localhost: bool, resolve_dns: bool) -> None:
-        super().__init__()
-        self._allow_localhost = allow_localhost
-        self._resolve_dns = resolve_dns
-
-    def connect_tcp(
-        self,
-        host: str,
-        port: int,
-        timeout: float | None = None,
-        local_address: str | None = None,
-        socket_options: Iterable[SOCKET_OPTION] | None = None,
-    ) -> httpcore.NetworkStream:
-        if not self._resolve_dns:
-            return super().connect_tcp(
-                host,
-                port,
-                timeout=timeout,
-                local_address=local_address,
-                socket_options=socket_options,
-            )
-
-        resolved_targets = resolve_and_validate_host(
-            host,
-            port,
-            allow_localhost=self._allow_localhost,
-        )
-
-        last_exc: OSError | None = None
-        for af, socktype, proto, sockaddr in resolved_targets:
-            sock: socket.socket | None = None
-            try:
-                sock = socket.socket(af, socktype, proto)
-                if timeout is not None:
-                    sock.settimeout(timeout)
-                if local_address is not None:
-                    sock.bind((local_address, 0))
-                sock.connect(sockaddr)
-                if socket_options is not None:
-                    for option in socket_options:
-                        sock.setsockopt(*option)
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                return SyncStream(sock)
-            except OSError as exc:
-                if sock is not None:
-                    sock.close()
-                last_exc = exc
-
-        if isinstance(last_exc, socket.timeout):
-            raise httpcore.ConnectTimeout(str(last_exc)) from last_exc
-        if last_exc is not None:
-            raise httpcore.ConnectError(str(last_exc)) from last_exc
-        raise httpcore.ConnectError(f"Failed to connect to {host}:{port}")
-
-
-class _SSRFSafeHTTPTransport(httpx.HTTPTransport):
-    """HTTPTransport that pins TCP connections to DNS-validated IP addresses."""
-
-    def __init__(
-        self,
-        *,
-        allow_localhost: bool,
-        resolve_dns: bool,
-    ) -> None:
-        super().__init__(
-            trust_env=False,
-            limits=httpx.Limits(max_keepalive_connections=0),
-        )
-        assert isinstance(self._pool, httpcore.ConnectionPool)
-        self._pool._network_backend = _SSRFSafeSyncBackend(
-            allow_localhost=allow_localhost,
-            resolve_dns=resolve_dns,
-        )
-
-
 class SafeAssistantClient:
     """HTTP client enforcing SSRF validation, redirect blocking, and clean error capture."""
 
@@ -178,26 +91,27 @@ class SafeAssistantClient:
         self.allow_localhost: bool = allow_localhost
         self.timeout: float = float(timeout)
         self.resolve_dns: bool = resolve_dns
-        effective_transport: httpx.BaseTransport = (
-            transport
-            if transport is not None
-            else _SSRFSafeHTTPTransport(
-                allow_localhost=allow_localhost,
-                resolve_dns=resolve_dns,
-            )
-        )
+        self._has_custom_transport: bool = transport is not None
         self._client = httpx.Client(
             base_url=self.base_url,
             timeout=self.timeout,
-            transport=effective_transport,
+            transport=transport,
             follow_redirects=False,
             trust_env=False,
         )
-        self._finalizer = weakref.finalize(self, self._client.close)
+
+    def _revalidate_before_request(self) -> None:
+        """Re-check DNS resolution before live requests to catch mid-session rebinding."""
+        if self.resolve_dns and not self._has_custom_transport:
+            validate_assistant_url(
+                self.base_url,
+                allow_localhost=self.allow_localhost,
+                resolve_dns=True,
+            )
 
     def close(self) -> None:
         """Close the underlying HTTP client."""
-        self._finalizer()
+        self._client.close()
 
     def __enter__(self) -> Self:
         return self
@@ -212,6 +126,7 @@ class SafeAssistantClient:
 
     def health(self) -> dict[str, Any]:
         """Query GET /health and return the parsed JSON object."""
+        self._revalidate_before_request()
         response = self._client.get("/health")
         if 300 <= response.status_code < 400:
             location = response.headers.get("location", "")
@@ -235,6 +150,8 @@ class SafeAssistantClient:
         headers: Mapping[str, str] | None = None,
     ) -> AssistantResponse:
         """Query POST /ask and return a structured AssistantResponse."""
+        self._revalidate_before_request()
+
         body: dict[str, Any] = {"question": question}
         if fault_mode is not None:
             body["fault_mode"] = fault_mode

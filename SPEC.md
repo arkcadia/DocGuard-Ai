@@ -1,53 +1,42 @@
-# DocGuard AI — Prototype Technical Specification (`SPEC.md`)
+# DocGuard AI — Technical Design & Specification
 
-## 1. Objective & Scope
+## 1. Problem & Motivation
 
-Build a reliable, end-to-end **local CLI prototype** of **DocGuard AI**: a regression-testing engine for documentation-grounded (RAG) AI assistants.
+Testing documentation-grounded (RAG) assistants in CI has a recurring failure mode: when product documentation changes (for example, increasing a free-tier API quota from 100 to 500 requests/day), naive regression tests treat expected answer updates as failures — while silent stale-retrieval bugs go unnoticed when documentation has *not* changed.
 
-The prototype must prove the core loop end-to-end without premature infrastructure:
-1. A local **demo RAG assistant** serving HTTP answers from versioned Markdown documentation (`v1` and `v2`), with explicit fault-injection modes to simulate regressions.
-2. A **versioned test dataset** (15 reference questions) grounded in the demo documentation, including the flagship pricing change scenario (`100` -> `500` daily free-plan requests).
-3. A **Python evaluation runner (`docguard`)** that queries an assistant over HTTP, runs deterministic assertions and local LLM-as-a-Judge semantic checks (via **Ollama**, targeting `qwen` models), captures technical metrics (latency p50/p95, errors, token estimates), and outputs a traceable JSON report.
-4. A **baseline comparison engine** that compares two runs while explicitly distinguishing **true regressions** (on unchanged docs) from **legitimate documentation evolution** (when `source_revision` changed).
-5. A **Git-diff test proposal generator** that inspects Markdown diffs between two local Git commits/directories and uses Ollama to propose human-reviewable candidate test cases.
+**DocGuard AI** is a local Python CLI engine designed to solve that core loop end-to-end:
 
-### Explicit Non-Goals (Out of Scope for Prototype)
-Do **not** implement any of the following in this prototype:
-- Frontend / React / Tailwind dashboard or any web UI.
-- Login, authentication, user accounts, RBAC, or multi-tenancy.
-- PostgreSQL, SQLAlchemy, Alembic, pgvector, Redis, or Celery.
-- GitHub OAuth Apps, GitHub API webhook servers, or GitHub Actions YAML workflows.
-- Docker Compose orchestration, Kubernetes, LangGraph, or MCP servers.
+1. **Demo RAG Assistant (`demo_assistant/`)**: A self-contained FastAPI service (`GET /health`, `POST /ask`) serving versioned Markdown docs (`v1` and `v2`) via a deterministic Okapi BM25 retriever, with template or Ollama answer synthesis and explicit fault-injection modes (`stale_pricing`, `wrong_fact`, `missing_citation`, `empty_answer`, `high_latency`, `http_500`).
+2. **Versioned Datasets (`datasets/`)**: Two 15-case JSON evaluation suites (`cloudpulse_v1.json` and `cloudpulse_v2.json`) aligned with the demo docs, including the `100 -> 500` Free-plan quota update and webhook retry changes.
+3. **Evaluation Runner (`src/docguard/`)**: Queries an assistant over an SSRF-validated HTTP client, runs deterministic assertions (keywords, forbidden terms, regex, citations, latency budget) plus optional local LLM-as-a-Judge semantic checks (Ollama `qwen2.5:7b` or offline `FakeLLMProvider`), collects latency (`p50`/`p95`), error rate, and token estimates, and writes a typed `RunReport` JSON.
+4. **Revision-Aware Comparator (`engine/comparator.py`)**: Compares baseline vs. candidate `RunReport` files and distinguishes **true regressions** (failures or score drops on an unchanged `source_revision`, exiting `1` in CI) from **documentation evolution** (changes accompanied by a `source_revision` bump, exiting `0`).
+5. **Markdown-Diff Proposal Generator (`proposals/`)**: Diffs two local directories or Git commits/refs to produce human-reviewable `ProposalBatch` candidate test cases.
 
 ---
 
-## 2. Tech Stack & Runtime Requirements
+## 2. Tech Stack & Testing Strategy
 
-- **Language:** Python 3.11+
-- **Packaging & Tooling:** `pyproject.toml` (PEP 621), installable via `pip install -e ".[dev]"`
-- **Core Dependencies:**
-  - `pydantic>=2.7` (strict data contracts & JSON serialization)
-  - `httpx>=0.27` (HTTP client for assistant connector and Ollama API)
-  - `fastapi>=0.111` + `uvicorn>=0.30` (local demo RAG assistant HTTP server only)
-  - `typer>=0.12` + `rich>=13.7` (CLI entrypoint and readable terminal output)
-- **Dev & Verification Dependencies:**
-  - `pytest>=8.2`, `pytest-httpx>=0.30` (or `httpx.MockTransport`), `ruff>=0.5`, `mypy>=1.10`
-- **Local LLM Runtime:** **Ollama** HTTP API (`POST {OLLAMA_BASE_URL}/api/chat`, default `http://localhost:11434`), defaulting to model `qwen2.5:7b` (configurable via `DOCGUARD_OLLAMA_MODEL` or `--model`).
-- **Offline Test Policy:**
-  - All default automated tests (`pytest`) MUST pass **100% offline** without requiring a running Ollama daemon, by injecting a `FakeLLMProvider` and testing `OllamaProvider` wire serialization via `httpx.MockTransport`.
-  - Live Ollama smoke tests MUST be marked with `@pytest.mark.live_ollama` and skipped unless `--live-ollama` (or `-m live_ollama`) is explicitly passed.
-  - Assistant HTTP integration tests MUST spin up the real local `demo_assistant` ASGI/HTTP server (or `httpx.ASGITransport` / ephemeral localhost port) — do not mock away the demo assistant in E2E tests.
+- **Language & Packaging:** Python 3.11+, PEP 621 `pyproject.toml`, installable with `pip install -e ".[dev]"`.
+- **Core Libraries:**
+  - `pydantic>=2.7` — strict typed schemas and JSON serialization
+  - `httpx>=0.27` — HTTP client for assistant targets and Ollama `/api/chat`
+  - `fastapi>=0.111` + `uvicorn>=0.30` — self-contained local demo RAG server
+  - `typer>=0.12` + `rich>=13.7` — CLI interface and terminal tables
+- **Tooling:** `pytest`, `ruff` (lint + format), and `mypy` (`strict = true`).
+- **Local LLM Runtime:** Ollama HTTP API (`POST {OLLAMA_BASE_URL}/api/chat`, default `http://localhost:11434`, model `qwen2.5:7b`, overridable via `DOCGUARD_OLLAMA_MODEL` or `--model`).
+- **Offline-First Testing:**
+  - All default unit and integration tests run 100% offline using `FakeLLMProvider`, `httpx.MockTransport`, and ephemeral local `demo_assistant` servers.
+  - Live Ollama smoke tests are marked `@pytest.mark.live_ollama` and skipped unless `--live-ollama` or `-m live_ollama` is explicitly passed.
 
 ---
 
-## 3. Repository Layout & Module Boundaries
-
-Module boundaries are kept explicit and decoupled by responsibility:
+## 3. Repository Layout
 
 ```text
 docguard/
 ├── SPEC.md
 ├── README.md
+├── LICENSE
 ├── pyproject.toml
 ├── src/
 │   └── docguard/
@@ -57,44 +46,44 @@ docguard/
 │       │   ├── dataset.py
 │       │   ├── report.py
 │       │   └── proposal.py
-│       ├── connector/            # Safe HTTP assistant client + SSRF URL validator
+│       ├── connector/            # SSRF-validated HTTP assistant client
 │       │   ├── __init__.py
 │       │   ├── security.py
 │       │   └── http_client.py
-│       ├── llm/                  # Pluggable LLM interface + Ollama (Qwen) + Fake provider
+│       ├── llm/                  # Pluggable LLMProvider ABC + Ollama + Fake provider
 │       │   ├── __init__.py
 │       │   ├── base.py
 │       │   ├── ollama.py
 │       │   └── fake.py
-│       ├── evaluators/           # Deterministic assertions + semantic LLM judge + scoring
+│       ├── evaluators/           # Deterministic assertions, semantic LLM judge, technical metrics
 │       │   ├── __init__.py
 │       │   ├── deterministic.py
 │       │   ├── semantic.py
 │       │   └── metrics.py
-│       ├── engine/               # Runner orchestration + baseline comparator
+│       ├── engine/               # Evaluation runner + baseline comparator
 │       │   ├── __init__.py
 │       │   ├── runner.py
 │       │   └── comparator.py
-│       ├── proposals/            # Git/directory Markdown diff parser + test proposal generator
+│       ├── proposals/            # Directory/Git Markdown diff parser + test proposal generator
 │       │   ├── __init__.py
 │       │   ├── doc_diff.py
 │       │   └── generator.py
-│       └── cli/                  # Typer CLI commands (`run`, `compare`, `propose`, `demo`)
+│       └── cli/                  # Typer + Rich CLI (`run`, `compare`, `propose`, `demo`)
 │           ├── __init__.py
 │           └── main.py
-├── demo_assistant/               # Self-contained demo RAG assistant + v1/v2 sample docs
+├── demo_assistant/               # Self-contained demo RAG assistant + v1/v2 CloudPulse docs
 │   ├── __init__.py
 │   ├── app.py                    # FastAPI app (`POST /ask`, `GET /health`)
-│   ├── retriever.py              # Lightweight deterministic lexical/BM25 chunk retriever
-│   ├── generator.py              # Template (offline deterministic) & Ollama answer modes
+│   ├── retriever.py              # Deterministic Markdown chunker + Okapi BM25 retriever
+│   ├── generator.py              # Template & Ollama synthesis + fault-injection modes
 │   └── docs/
-│       ├── v1/                   # Initial product docs (e.g., 100 req/day free plan)
-│       └── v2/                   # Updated product docs (e.g., 500 req/day free plan, etc.)
-├── datasets/                     # Versioned JSON datasets for demo docs
-│   ├── cloudpulse_v1.json        # 15 test cases aligned with docs/v1
-│   └── cloudpulse_v2.json        # 15 test cases aligned with docs/v2 (updated revisions where changed)
+│       ├── v1/                   # Initial docs (100 req/day Free plan, 5s/3 webhook retries)
+│       └── v2/                   # Updated docs (500 req/day Free plan, 10s/5 webhook retries)
+├── datasets/                     # Versioned JSON evaluation datasets
+│   ├── cloudpulse_v1.json
+│   └── cloudpulse_v2.json
 ├── scripts/
-│   └── run_e2e_demo.py           # Reproducible end-to-end demo proving regression detection
+│   └── run_e2e_demo.py           # Self-contained offline end-to-end demonstration
 └── tests/
     ├── conftest.py
     ├── unit/
@@ -105,9 +94,19 @@ docguard/
     │   ├── test_semantic_eval.py
     │   ├── test_comparator.py
     │   └── test_doc_diff_and_proposals.py
-    ├── integration/
-    │   ├── test_demo_assistant.py
-    │   ├── test_runner_e2e.py
-    │   └── test_live_ollama.py   # Marked @pytest.mark.live_ollama
-    └── e2e/                      # Multi-tier end-to-end verification suite
+    └── integration/
+        ├── test_cli.py
+        ├── test_demo_assistant.py
+        ├── test_runner_e2e.py
+        └── test_live_ollama.py   # Marked @pytest.mark.live_ollama
 ```
+
+---
+
+## 4. Design Tradeoffs & Scope
+
+To keep the project focused, reproducible, and easy to run locally with zero external infrastructure:
+
+- **Local CLI & JSON artifacts** instead of a web dashboard, user auth layer, or hosted database — reports (`RunReport`, `DiffReport`, `ProposalBatch`) are plain JSON files that fit directly into version control and CI pipelines.
+- **Deterministic BM25 demo retriever** instead of an external vector database — guarantees reproducible retrieval rankings in tests and demos without needing pgvector or cloud API keys.
+- **SSRF validation by default** — blocks non-HTTP(S) schemes, embedded credentials, private/link-local/metadata IPs, and HTTP redirects, requiring explicit `--allow-localhost` opt-in for local development servers.
