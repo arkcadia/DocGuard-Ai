@@ -34,6 +34,7 @@ from docguard.proposals.doc_diff import diff_directories
 from docguard.proposals.generator import generate_proposals
 from docguard.ui.analytics import DashboardPayload, build_dashboard_payload
 from docguard.ui.export import render_dashboard_html
+from docguard.ui.store import LocalRunStore
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _DEFAULT_DATASETS_DIR = _REPO_ROOT / "datasets"
@@ -207,11 +208,15 @@ class UIState:
         datasets_dir: Path = _DEFAULT_DATASETS_DIR,
         docs_dir: Path = _DEFAULT_DOCS_DIR,
         threshold: float = 0.15,
+        store_dir: Path | None = None,
     ) -> None:
         self._lock = threading.RLock()
         self.datasets_dir = datasets_dir
         self.docs_dir = docs_dir
         self.default_threshold = threshold
+        self.store: LocalRunStore | None = (
+            LocalRunStore(store_dir) if store_dir is not None else None
+        )
         self._runs: list[tuple[str, RunReport]] = []
         self._by_id: dict[str, RunReport] = {}
         self.active_baseline_id: str | None = None
@@ -223,6 +228,7 @@ class UIState:
         report: RunReport,
         *,
         set_as: Literal["baseline", "candidate", "none"] = "candidate",
+        persist: bool = True,
     ) -> None:
         with self._lock:
             if report.run_id in self._by_id:
@@ -235,6 +241,8 @@ class UIState:
                     self.active_candidate_id = report.run_id
             elif set_as == "candidate":
                 self.active_candidate_id = report.run_id
+            if persist and self.store is not None:
+                self.store.save(label, report)
 
     def list_runs(self) -> list[tuple[str, RunReport]]:
         with self._lock:
@@ -387,16 +395,40 @@ def create_ui_app(
     threshold: float = 0.15,
     datasets_dir: Path = _DEFAULT_DATASETS_DIR,
     docs_dir: Path = _DEFAULT_DOCS_DIR,
+    store_dir: Path | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application serving the DocGuard Health Pulse UI."""
-    state = UIState(datasets_dir=datasets_dir, docs_dir=docs_dir, threshold=threshold)
+    state = UIState(
+        datasets_dir=datasets_dir,
+        docs_dir=docs_dir,
+        threshold=threshold,
+        store_dir=store_dir,
+    )
+
+    if state.store is not None:
+        persisted = state.store.load_all()
+        for label, report in persisted:
+            state.add_run(label, report, set_as="candidate", persist=False)
+        if len(persisted) >= 2:
+            state.active_baseline_id = persisted[-2][1].run_id
+            state.active_candidate_id = persisted[-1][1].run_id
 
     for label, report in initial_runs:
-        state.add_run(label, report, set_as="candidate")
+        state.add_run(label, report, set_as="candidate", persist=False)
     if baseline is not None:
-        state.add_run(f"{baseline.source_revision} (baseline)", baseline, set_as="baseline")
+        state.add_run(
+            f"{baseline.source_revision} (baseline)",
+            baseline,
+            set_as="baseline",
+            persist=False,
+        )
     if candidate is not None:
-        state.add_run(f"{candidate.source_revision} (candidate)", candidate, set_as="candidate")
+        state.add_run(
+            f"{candidate.source_revision} (candidate)",
+            candidate,
+            set_as="candidate",
+            persist=False,
+        )
     elif baseline is not None and state.active_candidate_id is None:
         state.active_candidate_id = baseline.run_id
         state.active_baseline_id = None

@@ -39,8 +39,8 @@ docguard demo
    - `engine/`: `run_evaluation` producing `RunReport` JSON and `compare_reports` producing `DiffReport` JSON (`TRUE_REGRESSION` vs `DOC_EVOLUTION`).
    - `proposals/`: Directory and Git commit-to-commit Markdown diff parsers producing human-reviewable `ProposalBatch` JSON.
    - `reporters/`: GitHub-flavored Markdown CI & PR summary renderers (`--markdown-out`).
-   - `ui/`: Local FastAPI eval comparison UI (`analytics.py`, `server.py`, `export.py`, `templates/dashboard.html`) with **Plain View ↔ Expert Diagnostics** progressive disclosure and XSS-safe standalone single-file HTML exports (`--html-out`).
-   - `cli/`: Typer + Rich CLI (`docguard run`, `compare`, `propose`, `demo`, `ui`).
+   - `ui/`: Local FastAPI eval comparison UI (`analytics.py`, `server.py`, `store.py`, `export.py`, `templates/dashboard.html`) with **Plain View ↔ Expert Diagnostics** progressive disclosure, multi-run Compare Matrix, filtered CSV/JSON exports, and XSS-safe standalone single-file HTML exports (`--html-out`).
+   - `cli/`: Typer + Rich CLI (`docguard run`, `compare`, `propose`, `apply-proposals`, `demo`, `ui`).
 
 ---
 
@@ -52,12 +52,12 @@ docguard demo
   - **Plain View**: Plain-English root-cause diagnosis, question context, highlighted Baseline vs. Candidate answer diff, and recommended next step.
   - **Expert Diagnostics**: 6-cell telemetry grid (`Deterministic`, `Semantic`, `Combined`, `HTTP`, `Latency`, `Tokens`), failing-first assertion breakdown, LLM judge reasoning, retrieved source citations, copyable CLI reproduction command, and raw JSON (`case_diff` + `case_result`).
 - **Top-level analytics & filtering**: Inline `Candidate vs. Baseline` selector and `±threshold` switcher, CI gate status (`Exit 0` / `Exit 1`), pass-rate ratio bar, 5-bin score distribution histogram, evaluator averages, latency & run-history sparkline, clickable per-document health filter (`Docs:`), failure-cause filters, and full-text search.
-- **Built-in Live Workbench**: Trigger offline CloudPulse fault-injection runs, run evaluations against custom HTTP endpoints (enforcing `SafeAssistantClient` SSRF checks), upload existing `RunReport` JSON files, diff `v1 → v2` docs into candidate test proposals, and export self-contained offline HTML reports.
-- **Keyboard shortcuts & URL options**:
+- **Built-in Live Workbench**: Trigger offline CloudPulse fault-injection runs, run evaluations against custom HTTP endpoints (enforcing `SafeAssistantClient` SSRF checks), upload existing `RunReport` JSON files, review/edit/apply `v1 → v2` doc proposals into a downloadable updated `Dataset` JSON, compare 2+ runs side-by-side in the **Matrix** view, and export filtered CSV/JSON or self-contained offline HTML reports.
+- **Keyboard shortcuts & deep-link URL options**:
   - `j` / `k` or `↓` / `↑` — step through evaluation rows
   - `e` — toggle `Plain View` ↔ `Expert Diagnostics`
   - `Esc` — close modal or case inspector
-  - Query params: `?theme=light` (default), `?theme=dark`, `?lens=expert`
+  - Query params (synced automatically): `?theme=light|dark`, `?lens=expert`, `?view=matrix`, `?case=cp-01`
 
 ![DocGuard AI — Eval Comparison UI (Expert Diagnostics, Dark)](docs/assets/ui-expert-dark.png)
 
@@ -72,9 +72,12 @@ docguard ui --baseline reports/v2_clean.json --candidate reports/v2_stale.json
 
 # Load a directory of historical RunReport JSON files into the run switcher & trend sparkline
 docguard ui --reports-dir reports/ --port 8765
+
+# Persist UI-executed and uploaded runs across restarts in .docguard/runs/
+docguard ui --persist --open
 ```
 
-Options: `--host` (default `127.0.0.1`), `--port` / `-p` (default `8765`), `--baseline` / `-b`, `--candidate` / `-c`, `--reports-dir`, `--threshold` (default `0.15`), `--demo/--no-demo`, `--open/--no-open`.
+Options: `--host` (default `127.0.0.1`), `--port` / `-p` (default `8765`), `--baseline` / `-b`, `--candidate` / `-c`, `--reports-dir`, `--store-dir`, `--persist/--no-persist`, `--threshold` (default `0.15`), `--demo/--no-demo`, `--open/--no-open`.
 
 ### Standalone Offline HTML & GitHub Markdown Reports (`--html-out`, `--markdown-out`)
 

@@ -105,6 +105,17 @@ class FailureBucket(BaseModel):
     case_ids: list[str] = Field(default_factory=list)
 
 
+class CaseOutcomePoint(BaseModel):
+    """Compact per-case score/pass snapshot embedded in a RunTrendPoint for matrix views."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    passed: bool
+    score: float
+    source_revision: str = ""
+    is_flaky: bool = False
+
+
 class RunTrendPoint(BaseModel):
     """Single run summary point for score/pass-rate trend visualization."""
 
@@ -127,6 +138,7 @@ class RunTrendPoint(BaseModel):
     total_estimated_tokens: int
     is_baseline: bool = False
     is_candidate: bool = False
+    case_outcomes: dict[str, CaseOutcomePoint] = Field(default_factory=dict)
 
 
 class GateSummary(BaseModel):
@@ -607,6 +619,15 @@ def _build_trend(
                 total_estimated_tokens=rep.metrics.total_estimated_tokens,
                 is_baseline=rep.run_id == baseline_id,
                 is_candidate=rep.run_id == candidate_id,
+                case_outcomes={
+                    r.case_id: CaseOutcomePoint(
+                        passed=r.passed,
+                        score=round(r.score, 4),
+                        source_revision=r.source_revision,
+                        is_flaky=bool(r.trial_summary and r.trial_summary.is_flaky),
+                    )
+                    for r in rep.results
+                },
             )
         )
     return points
