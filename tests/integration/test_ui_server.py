@@ -144,6 +144,52 @@ def test_ui_server_ssrf_and_validation_guards() -> None:
     assert "pricing.md" in batch["changed_files"]
     assert len(batch["proposals"]) >= 1
 
+    first_pid = batch["proposals"][0]["proposal_id"]
+    apply_resp = client.post(
+        "/api/proposals/apply",
+        json={
+            "dataset_name": "cloudpulse_v1.json",
+            "batch": batch,
+            "decisions": [
+                {
+                    "proposal_id": first_pid,
+                    "action": "approve",
+                    "question": "Edited Free plan quota question?",
+                    "expected_answer": "500 daily API requests.",
+                    "required_keywords": ["500"],
+                }
+            ],
+            "new_version": "2.1",
+        },
+    )
+    assert apply_resp.status_code == 200
+    applied = apply_resp.json()
+    assert applied["filename"] == "cloudpulse_v2.json"
+    assert len(applied["result"]["added_case_ids"]) == 1
+    assert applied["result"]["dataset"]["version"] == "2.1"
+
+    # Path traversal rejected
+    trav_apply = client.post(
+        "/api/proposals/apply",
+        json={
+            "dataset_name": "../datasets/cloudpulse_v1.json",
+            "batch": batch,
+            "decisions": [],
+        },
+    )
+    assert trav_apply.status_code == 400
+
+    # Unknown proposal ID rejected with 422
+    bad_pid = client.post(
+        "/api/proposals/apply",
+        json={
+            "dataset_name": "cloudpulse_v1.json",
+            "batch": batch,
+            "decisions": [{"proposal_id": "missing-pid", "action": "approve"}],
+        },
+    )
+    assert bad_pid.status_code == 422
+
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 

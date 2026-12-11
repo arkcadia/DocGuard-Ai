@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import socket
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -36,7 +38,9 @@ from docguard.llm.base import LLMMessage, LLMProvider, LLMProviderError
 from docguard.llm.fake import FakeLLMProvider
 from docguard.llm.ollama import OllamaProvider
 from docguard.models.dataset import Dataset
+from docguard.models.proposal import ProposalBatch
 from docguard.models.report import CaseVerdict, DiffReport, RunReport
+from docguard.proposals.applier import ApplyDecision, apply_proposals
 from docguard.proposals.doc_diff import diff_directories, diff_git_refs
 from docguard.proposals.generator import generate_proposals
 from docguard.reporters.markdown import render_diff_markdown, render_run_markdown
@@ -569,6 +573,162 @@ def propose_cmd(
             escape_markup(prop.question),
             escape_markup(", ".join(prop.required_keywords)),
         )
+    console.print(table)
+
+
+def _write_atomic_text(path: Path, content: str) -> None:
+    """Atomically write UTF-8 text via a temporary sibling file and os.replace."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".docguard-", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(content)
+            os.replace(tmp_name, path)
+        except BaseException:
+            Path(tmp_name).unlink(missing_ok=True)
+            raise
+    except OSError as exc:
+        _fail(f"Failed to write output file {path}: {exc}", code=2)
+
+
+def _load_proposal_batch(path: Path) -> ProposalBatch:
+    if not path.exists() or not path.is_file():
+        _fail(f"Proposals file not found: {path}", code=2)
+    try:
+        raw = path.read_text(encoding="utf-8")
+        return ProposalBatch.model_validate_json(raw)
+    except (OSError, UnicodeDecodeError, ValidationError, ValueError) as exc:
+        _fail(f"Invalid ProposalBatch JSON ({path}): {exc}", code=2)
+
+
+def _parse_csv_ids(raw: str | None) -> list[str]:
+    if raw is None:
+        return []
+    return [part.strip() for part in raw.split(",") if part.strip()]
+
+
+@app.command("apply-proposals")
+def apply_proposals_cmd(
+    dataset: Annotated[
+        Path,
+        typer.Option("--dataset", "-d", help="Path to existing Dataset JSON file."),
+    ],
+    proposals: Annotated[
+        Path,
+        typer.Option("--proposals", "-p", help="Path to ProposalBatch JSON file."),
+    ],
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Path to write updated Dataset JSON."),
+    ] = None,
+    in_place: Annotated[
+        bool,
+        typer.Option("--in-place", help="Atomically update --dataset in place."),
+    ] = False,
+    only: Annotated[
+        str | None,
+        typer.Option("--only", help="Comma-separated proposal IDs to approve."),
+    ] = None,
+    exclude: Annotated[
+        str | None,
+        typer.Option("--exclude", help="Comma-separated proposal IDs to reject."),
+    ] = None,
+    version: Annotated[
+        str | None,
+        typer.Option("--version", help="Optional updated Dataset.version string."),
+    ] = None,
+    source_revision: Annotated[
+        str | None,
+        typer.Option(
+            "--source-revision",
+            help="Optional source_revision override (defaults to ProposalBatch.source_revision).",
+        ),
+    ] = None,
+    update_existing: Annotated[
+        bool,
+        typer.Option(
+            "--update-existing",
+            help="Update existing cases matching source_doc + question instead of appending.",
+        ),
+    ] = False,
+) -> None:
+    """Apply reviewed TestProposals into an updated versioned Dataset JSON."""
+    if output is not None and in_place:
+        _fail("Use either --output or --in-place, not both.", code=2)
+    if output is None and not in_place:
+        _fail("Specify either --output PATH or --in-place.", code=2)
+
+    ds = _load_dataset(dataset)
+    batch = _load_proposal_batch(proposals)
+
+    only_ids = _parse_csv_ids(only)
+    exclude_ids = _parse_csv_ids(exclude)
+    if only_ids and exclude_ids:
+        _fail("Use either --only or --exclude, not both.", code=2)
+
+    valid_ids = {p.proposal_id for p in batch.proposals}
+    for pid in (*only_ids, *exclude_ids):
+        if pid not in valid_ids:
+            _fail(f"Unknown proposal_id {pid!r} (not found in {proposals}).", code=2)
+
+    decisions: list[ApplyDecision] | None = None
+    if only_ids:
+        only_set = set(only_ids)
+        decisions = [
+            ApplyDecision(
+                proposal_id=p.proposal_id,
+                action="approve" if p.proposal_id in only_set else "reject",
+            )
+            for p in batch.proposals
+        ]
+    elif exclude_ids:
+        excl_set = set(exclude_ids)
+        decisions = [
+            ApplyDecision(
+                proposal_id=p.proposal_id,
+                action="reject" if p.proposal_id in excl_set else "approve",
+            )
+            for p in batch.proposals
+        ]
+
+    try:
+        applied = apply_proposals(
+            ds,
+            batch,
+            decisions=decisions,
+            new_version=version,
+            new_source_revision=source_revision,
+            update_existing_matching_doc=update_existing,
+        )
+    except ValueError as exc:
+        _fail(str(exc), code=2)
+
+    dest = dataset if in_place else output
+    assert dest is not None
+    serialized = applied.dataset.model_dump_json(indent=2) + "\n"
+    if in_place:
+        _write_atomic_text(dest, serialized)
+    else:
+        _write_text_output(dest, serialized)
+
+    console = _stdout_console()
+    console.print(
+        f"[bold]DocGuard Apply Proposals[/bold] | "
+        f"dataset={escape_markup(applied.dataset.name)} | "
+        f"version={escape_markup(applied.dataset.version)} | "
+        f"source_revision={escape_markup(applied.dataset.source_revision)} | "
+        f"added={len(applied.added_case_ids)} | "
+        f"updated={len(applied.updated_case_ids)} | "
+        f"skipped={len(applied.skipped_proposal_ids)} | "
+        f"total_cases={len(applied.dataset.cases)}"
+    )
+    table = Table(title="Dataset Update Summary")
+    table.add_column("Action", style="cyan")
+    table.add_column("IDs")
+    table.add_row("Added", ", ".join(applied.added_case_ids) or "-")
+    table.add_row("Updated", ", ".join(applied.updated_case_ids) or "-")
+    table.add_row("Skipped", ", ".join(applied.skipped_proposal_ids) or "-")
     console.print(table)
 
 

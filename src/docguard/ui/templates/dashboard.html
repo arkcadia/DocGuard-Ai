@@ -1085,10 +1085,28 @@
         <!-- Tab: Doc Proposals -->
         <div id="mtab-proposals" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <span class="muted" style="font-size:12.5px;">Diff <span class="mono">demo_assistant/docs/v1 → v2</span> into candidate tests.</span>
+            <span class="muted" style="font-size:12.5px;">Diff <span class="mono">demo_assistant/docs/v1 → v2</span>, review &amp; edit proposals, and build an updated dataset.</span>
             <button id="btn-load-proposals" class="btn btn-primary" onclick="loadDemoProposals()">Generate proposals</button>
           </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="proposals-dataset">Base dataset</label>
+              <select id="proposals-dataset" class="select-flat mono"></select>
+            </div>
+            <div class="field">
+              <label for="proposals-version">New version (optional)</label>
+              <input id="proposals-version" class="text-input mono" type="text" placeholder="e.g. 2.1" />
+            </div>
+          </div>
           <div id="proposals-output" style="display:flex;flex-direction:column;gap:10px;"></div>
+          <div id="proposals-apply-bar" class="hidden" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border);">
+            <span id="proposals-apply-status" class="mono muted" style="font-size:11.5px;"></span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button id="btn-apply-proposals" class="btn btn-primary" onclick="applyReviewedProposals()">Build updated dataset JSON</button>
+              <button id="btn-download-dataset" class="btn hidden" onclick="downloadAppliedDataset()">Download JSON</button>
+              <button id="btn-copy-dataset" class="btn hidden" onclick="copyAppliedDataset()">Copy JSON</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1111,7 +1129,11 @@
       inspectorOpen: true,
       search: '',
       expandedJson: {},
-      modalTab: 'demo'
+      modalTab: 'demo',
+      proposalBatch: null,
+      proposalDrafts: {},
+      appliedDataset: null,
+      appliedFilename: 'dataset_updated.json'
     };
 
     const THEME_ICONS = {
@@ -1839,9 +1861,12 @@
       box.classList.remove('hidden');
     }
     function populateDatasetSelect() {
-      const sel = document.getElementById('custom-dataset');
-      if (!sel || !state.datasets.length) return;
-      sel.innerHTML = state.datasets.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+      if (!state.datasets.length) return;
+      const optionsHtml = state.datasets.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+      const customSel = document.getElementById('custom-dataset');
+      if (customSel) customSel.innerHTML = optionsHtml;
+      const propSel = document.getElementById('proposals-dataset');
+      if (propSel) propSel.innerHTML = optionsHtml;
     }
 
     async function submitDemoRun() {
@@ -1951,9 +1976,82 @@
       }
     }
 
+    function setProposalAction(proposalId, action) {
+      if (!state.proposalDrafts[proposalId]) return;
+      state.proposalDrafts[proposalId].action = action;
+      renderProposalsList();
+    }
+
+    function updateProposalDraft(proposalId, field, value) {
+      if (!state.proposalDrafts[proposalId]) return;
+      state.proposalDrafts[proposalId][field] = value;
+    }
+
+    function renderProposalsList() {
+      const out = document.getElementById('proposals-output');
+      const bar = document.getElementById('proposals-apply-bar');
+      const batch = state.proposalBatch;
+      if (!batch) {
+        out.innerHTML = '';
+        bar.classList.add('hidden');
+        return;
+      }
+      bar.classList.remove('hidden');
+      const approvedCount = batch.proposals.filter(pr => (state.proposalDrafts[pr.proposal_id] || {}).action !== 'reject').length;
+      if (!state.appliedDataset) {
+        document.getElementById('proposals-apply-status').textContent =
+          `${approvedCount}/${batch.proposals.length} approved · rev ${batch.source_revision}`;
+      }
+      out.innerHTML = `
+        <div class="mono muted" style="font-size:11.5px;">
+          ${batch.changed_files.length} changed files (${esc(batch.changed_files.join(', '))}) · ${batch.proposals.length} proposal(s)
+        </div>
+        ${batch.proposals.map(pr => {
+          const d = state.proposalDrafts[pr.proposal_id] || {
+            action: 'approve',
+            question: pr.question,
+            expected_answer: pr.expected_answer,
+            keywords: (pr.required_keywords || []).join(', ')
+          };
+          const rejected = d.action === 'reject';
+          return `
+            <div class="next-step-box" style="${rejected ? 'opacity:0.6;' : ''}">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <strong class="mono">${esc(pr.proposal_id)} · ${esc(pr.source_file)}${pr.section ? ' § ' + esc(pr.section) : ''}</strong>
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span class="mono muted" style="font-size:11px;">${esc(pr.change_type)}</span>
+                  <div class="seg" role="group" aria-label="Proposal decision">
+                    <button class="seg-btn" aria-pressed="${!rejected ? 'true' : 'false'}"
+                      data-pid="${esc(pr.proposal_id)}" onclick="setProposalAction(this.dataset.pid, 'approve')">Approve</button>
+                    <button class="seg-btn" aria-pressed="${rejected ? 'true' : 'false'}"
+                      data-pid="${esc(pr.proposal_id)}" onclick="setProposalAction(this.dataset.pid, 'reject')">Reject</button>
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <label>Question</label>
+                <input class="text-input" type="text" value="${esc(d.question)}"
+                  data-pid="${esc(pr.proposal_id)}" oninput="updateProposalDraft(this.dataset.pid, 'question', this.value)" />
+              </div>
+              <div class="field">
+                <label>Expected answer</label>
+                <input class="text-input" type="text" value="${esc(d.expected_answer)}"
+                  data-pid="${esc(pr.proposal_id)}" oninput="updateProposalDraft(this.dataset.pid, 'expected_answer', this.value)" />
+              </div>
+              <div class="field">
+                <label>Required keywords (comma-separated)</label>
+                <input class="text-input mono" type="text" value="${esc(d.keywords)}"
+                  data-pid="${esc(pr.proposal_id)}" oninput="updateProposalDraft(this.dataset.pid, 'keywords', this.value)" />
+              </div>
+              ${pr.diff_excerpt ? `<details><summary class="muted" style="cursor:pointer;font-size:11.5px;">Diff excerpt</summary><pre class="repro-pre" style="margin-top:6px;">${esc(pr.diff_excerpt)}</pre></details>` : ''}
+            </div>
+          `;
+        }).join('')}
+      `;
+    }
+
     async function loadDemoProposals() {
       const btn = document.getElementById('btn-load-proposals');
-      const out = document.getElementById('proposals-output');
       document.getElementById('modal-error').classList.add('hidden');
       btn.disabled = true;
       btn.textContent = 'Diffing…';
@@ -1961,29 +2059,98 @@
         const resp = await fetch('/api/proposals/demo', { method: 'POST' });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.detail || 'Proposal generation failed');
-        const batch = data.batch;
-        out.innerHTML = `
-          <div class="mono muted" style="font-size:11.5px;">
-            ${batch.changed_files.length} changed files (${esc(batch.changed_files.join(', '))}) · ${batch.proposals.length} proposal(s)
-          </div>
-          ${batch.proposals.map(pr => `
-            <div class="next-step-box">
-              <div style="display:flex;justify-content:space-between;gap:8px;">
-                <strong class="mono">${esc(pr.proposal_id)} · ${esc(pr.source_file)}${pr.section ? ' § ' + esc(pr.section) : ''}</strong>
-                <span class="mono muted">${esc(pr.change_type)}</span>
-              </div>
-              <div><strong>Q:</strong> ${esc(pr.question)}</div>
-              <div class="muted"><strong>Expected:</strong> ${esc(pr.expected_answer)}</div>
-              <div class="mono muted" style="font-size:11px;">keywords: [${esc((pr.required_keywords || []).join(', '))}]</div>
-              ${pr.diff_excerpt ? `<pre class="repro-pre">${esc(pr.diff_excerpt)}</pre>` : ''}
-            </div>
-          `).join('')}
-        `;
+        state.proposalBatch = data.batch;
+        state.proposalDrafts = {};
+        state.appliedDataset = null;
+        document.getElementById('btn-download-dataset').classList.add('hidden');
+        document.getElementById('btn-copy-dataset').classList.add('hidden');
+        (data.batch.proposals || []).forEach(pr => {
+          state.proposalDrafts[pr.proposal_id] = {
+            action: 'approve',
+            question: pr.question,
+            expected_answer: pr.expected_answer,
+            keywords: (pr.required_keywords || []).join(', ')
+          };
+        });
+        renderProposalsList();
       } catch (e) {
         showModalError(e.message);
       } finally {
         btn.disabled = false;
         btn.textContent = 'Generate proposals';
+      }
+    }
+
+    async function applyReviewedProposals() {
+      if (!state.proposalBatch) return;
+      const btn = document.getElementById('btn-apply-proposals');
+      document.getElementById('modal-error').classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Building…';
+      try {
+        const datasetName = document.getElementById('proposals-dataset').value;
+        const newVersion = document.getElementById('proposals-version').value.trim() || null;
+        const decisions = state.proposalBatch.proposals.map(pr => {
+          const d = state.proposalDrafts[pr.proposal_id] || { action: 'approve' };
+          const kwList = String(d.keywords || '')
+            .split(',')
+            .map(s => s.trim())
+            .filter(Boolean);
+          return {
+            proposal_id: pr.proposal_id,
+            action: d.action === 'reject' ? 'reject' : 'approve',
+            question: (d.question || pr.question).trim(),
+            expected_answer: (d.expected_answer || pr.expected_answer).trim(),
+            required_keywords: kwList
+          };
+        });
+        const resp = await fetch('/api/proposals/apply', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            dataset_name: datasetName,
+            batch: state.proposalBatch,
+            decisions,
+            new_version: newVersion
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Failed to build updated dataset');
+        state.appliedDataset = data.result.dataset;
+        state.appliedFilename = data.filename || 'dataset_updated.json';
+        document.getElementById('proposals-apply-status').textContent =
+          `+${data.result.added_case_ids.length} added · ${data.result.skipped_proposal_ids.length} skipped · rev ${state.appliedDataset.source_revision} (${state.appliedDataset.cases.length} cases)`;
+        document.getElementById('btn-download-dataset').classList.remove('hidden');
+        document.getElementById('btn-copy-dataset').classList.remove('hidden');
+        showToast(`Built ${state.appliedFilename}`);
+      } catch (e) {
+        showModalError(e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Build updated dataset JSON';
+      }
+    }
+
+    function downloadAppliedDataset() {
+      if (!state.appliedDataset) return;
+      const blob = new Blob([JSON.stringify(state.appliedDataset, null, 2) + '\n'], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = state.appliedFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function copyAppliedDataset() {
+      if (!state.appliedDataset) return;
+      const text = JSON.stringify(state.appliedDataset, null, 2) + '\n';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('Copied updated dataset JSON'));
+      } else {
+        showToast('Clipboard unavailable');
       }
     }
 
