@@ -288,6 +288,63 @@ def test_cli_propose_directory_diff(tmp_path: Path) -> None:
     assert bad_apply.exit_code == 2
 
 
+def test_cli_run_with_toml_config_and_concurrency_preserves_order(tmp_path: Path) -> None:
+    """`docguard run --config docguard.toml --concurrency 4` preserves exact case order."""
+    out_seq = tmp_path / "seq.json"
+    out_par = tmp_path / "par.json"
+
+    with _run_demo_server(docs_version="v2", fault_mode="none") as v2_url:
+        cfg_file = tmp_path / "docguard.toml"
+        cfg_file.write_text(
+            f"""
+target_url = "{v2_url}"
+allow_localhost = true
+
+[judge]
+provider = "fake"
+
+[runner]
+concurrency = 4
+timeout = 10.0
+""".strip(),
+            encoding="utf-8",
+        )
+        res_seq = runner.invoke(
+            app,
+            [
+                "run",
+                "--dataset",
+                str(DATASETS_DIR / "cloudpulse_v2.json"),
+                "--config",
+                str(cfg_file),
+                "--concurrency",
+                "1",
+                "--output",
+                str(out_seq),
+            ],
+        )
+        res_par = runner.invoke(
+            app,
+            [
+                "run",
+                "--dataset",
+                str(DATASETS_DIR / "cloudpulse_v2.json"),
+                "--config",
+                str(cfg_file),
+                "--output",
+                str(out_par),
+            ],
+        )
+
+    assert res_seq.exit_code == 0, res_seq.stdout
+    assert res_par.exit_code == 0, res_par.stdout
+    rep_seq = RunReport.model_validate_json(out_seq.read_text(encoding="utf-8"))
+    rep_par = RunReport.model_validate_json(out_par.read_text(encoding="utf-8"))
+    assert [r.case_id for r in rep_par.results] == [r.case_id for r in rep_seq.results]
+    assert rep_par.pass_rate == 1.0
+    assert rep_par.metrics.passed_cases == 15
+
+
 def test_cli_demo_one_shot_offline() -> None:
     """`docguard demo` runs the offline showcase covering both evolution and regression."""
     result = runner.invoke(app, ["demo"])

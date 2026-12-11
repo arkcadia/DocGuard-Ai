@@ -12,6 +12,7 @@ from typing import Any, Self
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from docguard.config import AdapterConfig, extract_dot_path
 from docguard.connector.security import SSRFError, validate_assistant_url
 
 
@@ -73,6 +74,7 @@ class SafeAssistantClient:
         timeout: float = 10.0,
         transport: httpx.BaseTransport | None = None,
         resolve_dns: bool = True,
+        adapter: AdapterConfig | None = None,
     ) -> None:
         if (
             not isinstance(timeout, (int, float))
@@ -91,6 +93,7 @@ class SafeAssistantClient:
         self.allow_localhost: bool = allow_localhost
         self.timeout: float = float(timeout)
         self.resolve_dns: bool = resolve_dns
+        self.adapter: AdapterConfig = adapter if adapter is not None else AdapterConfig()
         self._has_custom_transport: bool = transport is not None
         self._client = httpx.Client(
             base_url=self.base_url,
@@ -149,21 +152,21 @@ class SafeAssistantClient:
         docs_version: str | None = None,
         headers: Mapping[str, str] | None = None,
     ) -> AssistantResponse:
-        """Query POST /ask and return a structured AssistantResponse."""
+        """Query the configured assistant endpoint and return a structured AssistantResponse."""
         self._revalidate_before_request()
 
-        body: dict[str, Any] = {"question": question}
-        if fault_mode is not None:
-            body["fault_mode"] = fault_mode
-        if docs_version is not None:
-            body["docs_version"] = docs_version
-
-        request_headers = dict(headers) if headers is not None else None
+        body = self.adapter.build_request_body(
+            question,
+            fault_mode=fault_mode,
+            docs_version=docs_version,
+        )
+        merged_headers = self.adapter.build_request_headers(extra_headers=headers)
+        request_headers = merged_headers or None
 
         start = time.perf_counter()
         try:
             response = self._client.post(
-                "/ask",
+                self.adapter.endpoint,
                 json=body,
                 headers=request_headers,
             )
@@ -216,16 +219,26 @@ class SafeAssistantClient:
                 error=f"Expected JSON object from assistant, got {type(payload).__name__}",
             )
 
-        answer = payload.get("answer")
+        try:
+            answer = extract_dot_path(payload, self.adapter.answer_path)
+        except (KeyError, IndexError, TypeError, ValueError):
+            answer = None
         if not isinstance(answer, str):
             return AssistantResponse(
                 http_status=response.status_code,
                 latency_ms=latency_ms,
-                error="Assistant JSON response missing string 'answer' field",
+                error=(
+                    f"Assistant JSON response missing string '{self.adapter.answer_path}' field"
+                ),
                 raw=self._safe_raw(payload),
             )
 
-        raw_sources = payload.get("sources", [])
+        raw_sources: Any = []
+        if self.adapter.sources_path:
+            try:
+                raw_sources = extract_dot_path(payload, self.adapter.sources_path)
+            except (KeyError, IndexError, TypeError, ValueError):
+                raw_sources = []
         if raw_sources is None:
             sources: list[str] = []
         elif isinstance(raw_sources, list) and all(isinstance(s, str) for s in raw_sources):
@@ -239,7 +252,12 @@ class SafeAssistantClient:
                 raw=self._safe_raw(payload),
             )
 
-        raw_chunks = payload.get("retrieved_chunks", [])
+        raw_chunks: Any = []
+        if self.adapter.chunks_path:
+            try:
+                raw_chunks = extract_dot_path(payload, self.adapter.chunks_path)
+            except (KeyError, IndexError, TypeError, ValueError):
+                raw_chunks = []
         if raw_chunks is None:
             retrieved_chunks: list[dict[str, Any]] = []
         elif isinstance(raw_chunks, list) and all(isinstance(c, dict) for c in raw_chunks):

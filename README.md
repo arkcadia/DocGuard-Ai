@@ -153,6 +153,30 @@ docguard run -d datasets/cloudpulse_v1.json -t http://127.0.0.1:8000 --allow-loc
 
 # Live Ollama judge run (uses DOCGUARD_OLLAMA_MODEL or --model, default qwen2.5:7b)
 docguard run -d datasets/cloudpulse_v2.json -t http://127.0.0.1:8000 --allow-localhost --model qwen2.5:7b -o reports/v2_live.json
+
+# Concurrent run using a docguard.toml adapter & OpenAI-compatible judge config
+docguard run -d datasets/cloudpulse_v2.json --config docguard.toml --concurrency 4 -o reports/v2_fast.json
+```
+
+Example `docguard.toml` (supports `"docguard"`, `"openai_chat"`, or `"custom"` dot-path response extraction and env-var auth — secrets are never written into config files or reports):
+
+```toml
+target_url = "https://assistant.example.com"
+
+[adapter]
+preset = "openai_chat"
+extra_body = { model = "rag-prod" }
+api_key_env = "ASSISTANT_API_KEY"
+
+[judge]
+provider = "openai_compat"          # ollama | openai_compat | fake
+model = "gpt-4o-mini"
+base_url = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"
+
+[runner]
+concurrency = 4
+timeout = 15.0
 ```
 
 `docguard run` exits `0` when evaluation finishes (even if individual test cases fail) and writes `RunReport` JSON to `--output` (and optionally a standalone HTML report to `--html-out`). Invalid inputs, SSRF rejections, or configuration errors exit non-zero (`2`).
