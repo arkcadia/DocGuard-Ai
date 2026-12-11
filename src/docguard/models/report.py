@@ -55,6 +55,33 @@ class SemanticResult(BaseModel):
     error: str | None = None
 
 
+class RAGDiagnostics(BaseModel):
+    """Split retrieval accuracy and answer faithfulness diagnostics for RAG outputs."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    retrieval_recall: float | None = Field(default=None, ge=0.0, le=1.0)
+    retrieval_precision: float | None = Field(default=None, ge=0.0, le=1.0)
+    faithfulness_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    unsupported_claims: list[str] = Field(default_factory=list)
+
+
+class TrialSummary(BaseModel):
+    """Aggregated multi-trial execution statistics for flake detection."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    trials: int = Field(default=1, ge=1)
+    passed_trials: int = Field(default=0, ge=0)
+    failed_trials: int = Field(default=0, ge=0)
+    scores: list[float] = Field(default_factory=list)
+    score_mean: float = Field(default=0.0, ge=0.0, le=1.0)
+    score_std: float = Field(default=0.0, ge=0.0)
+    score_min: float = Field(default=0.0, ge=0.0, le=1.0)
+    score_max: float = Field(default=0.0, ge=0.0, le=1.0)
+    is_flaky: bool = False
+
+
 class CaseResult(BaseModel):
     """Complete evaluation outcome for a single test case."""
 
@@ -71,6 +98,8 @@ class CaseResult(BaseModel):
     error: str | None = None
     deterministic: DeterministicResult
     semantic: SemanticResult | None = None
+    rag_diagnostics: RAGDiagnostics | None = None
+    trial_summary: TrialSummary | None = None
     passed: bool
     score: float = Field(ge=0.0, le=1.0)
 
@@ -140,6 +169,7 @@ class CaseVerdict(StrEnum):
     IMPROVEMENT = "improvement"
     TRUE_REGRESSION = "true_regression"
     DOC_EVOLUTION = "doc_evolution"
+    FLAKY = "flaky"
     ADDED = "added"
     REMOVED = "removed"
 
@@ -176,6 +206,7 @@ class DiffReport(BaseModel):
     true_regressions: int = Field(ge=0)
     doc_evolutions: int = Field(ge=0)
     improvements: int = Field(ge=0)
+    flaky_cases: int = Field(default=0, ge=0)
     unchanged_pass: int = Field(default=0, ge=0)
     unchanged_fail: int = Field(default=0, ge=0)
     added: int = Field(default=0, ge=0)

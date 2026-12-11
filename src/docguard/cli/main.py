@@ -189,6 +189,8 @@ def _render_diff_report(console: Console, diff: DiffReport) -> None:
     summary_table.add_column("Count", justify="right")
     summary_table.add_row("True Regression", str(diff.true_regressions))
     summary_table.add_row("Doc Evolution", str(diff.doc_evolutions))
+    if diff.flaky_cases > 0:
+        summary_table.add_row("Flaky", str(diff.flaky_cases))
     summary_table.add_row("Improvement", str(diff.improvements))
     summary_table.add_row("Unchanged Pass", str(diff.unchanged_pass))
     summary_table.add_row("Unchanged Fail", str(diff.unchanged_fail))
@@ -207,7 +209,7 @@ def _render_diff_report(console: Console, diff: DiffReport) -> None:
         verdict_label = escape_markup(cd.verdict.value)
         if cd.verdict == CaseVerdict.TRUE_REGRESSION:
             verdict_display = f"[red]{verdict_label}[/red]"
-        elif cd.verdict == CaseVerdict.DOC_EVOLUTION:
+        elif cd.verdict in (CaseVerdict.DOC_EVOLUTION, CaseVerdict.FLAKY):
             verdict_display = f"[yellow]{verdict_label}[/yellow]"
         elif cd.verdict == CaseVerdict.IMPROVEMENT:
             verdict_display = f"[green]{verdict_label}[/green]"
@@ -389,6 +391,13 @@ def run_cmd(
             help="Number of concurrent case evaluations (1-32).",
         ),
     ] = None,
+    trials: Annotated[
+        int,
+        typer.Option(
+            "--trials",
+            help="Number of repeated trials per case for flake detection (1-10).",
+        ),
+    ] = 1,
     timeout: Annotated[
         float | None,
         typer.Option("--timeout", help="HTTP request timeout in seconds."),
@@ -471,6 +480,7 @@ def run_cmd(
                 use_semantic=not no_semantic,
                 model=resolved_model,
                 concurrency=resolved_concurrency,
+                trials=trials,
             )
     except (SSRFError, ValueError, RuntimeError) as exc:
         _fail(str(exc), code=2)
@@ -519,13 +529,25 @@ def compare_cmd(
             help="Score drop threshold for true regression detection (0.0-1.0).",
         ),
     ] = 0.15,
+    fail_on_flaky: Annotated[
+        bool,
+        typer.Option(
+            "--fail-on-flaky/--no-fail-on-flaky",
+            help="Treat flaky multi-trial cases as blocking CI regressions (exit 1).",
+        ),
+    ] = False,
 ) -> None:
     """Compare candidate vs. baseline RunReports and exit 1 on true regressions."""
     base_report = _load_run_report(baseline, "Baseline")
     cand_report = _load_run_report(candidate, "Candidate")
 
     try:
-        diff = compare_reports(base_report, cand_report, score_drop_threshold=threshold)
+        diff = compare_reports(
+            base_report,
+            cand_report,
+            score_drop_threshold=threshold,
+            fail_on_flaky=fail_on_flaky,
+        )
     except ValueError as exc:
         _fail(str(exc), code=2)
 

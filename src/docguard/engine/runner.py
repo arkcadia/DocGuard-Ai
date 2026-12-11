@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import statistics
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 from docguard.connector.http_client import SafeAssistantClient
 from docguard.evaluators.deterministic import evaluate_deterministic
+from docguard.evaluators.faithfulness import evaluate_rag_diagnostics
 from docguard.evaluators.metrics import compute_technical_metrics
 from docguard.evaluators.semantic import evaluate_semantic
 from docguard.llm.base import LLMProvider
 from docguard.models.dataset import Dataset, TestCase
-from docguard.models.report import CaseResult, RunReport, SemanticResult
+from docguard.models.report import CaseResult, RunReport, SemanticResult, TrialSummary
 
 
 def _clamp_unit(value: float) -> float:
@@ -30,6 +32,7 @@ class EvaluationRunner:
         use_semantic: bool = True,
         model: str | None = None,
         concurrency: int = 1,
+        trials: int = 1,
     ) -> None:
         if use_semantic and llm is None:
             raise ValueError("llm must be provided when use_semantic=True")
@@ -41,16 +44,20 @@ class EvaluationRunner:
             or not (1 <= concurrency <= 32)
         ):
             raise ValueError("concurrency must be an integer between 1 and 32")
+        if isinstance(trials, bool) or not isinstance(trials, int) or not (1 <= trials <= 10):
+            raise ValueError("trials must be an integer between 1 and 10")
 
         self.client = client
         self.llm = llm
         self.use_semantic = use_semantic
         self.model: str | None = model.strip() if model is not None else None
         self.concurrency = concurrency
+        self.trials = trials
 
-    def _evaluate_case(self, case: TestCase) -> CaseResult:
+    def _run_single_trial(self, case: TestCase) -> CaseResult:
         resp = self.client.ask(case.question)
         det = evaluate_deterministic(case, resp)
+        rag_diag = evaluate_rag_diagnostics(case, resp)
 
         sem: SemanticResult | None
         if self.use_semantic and self.llm is not None:
@@ -74,8 +81,45 @@ class EvaluationRunner:
             error=resp.error,
             deterministic=det,
             semantic=sem,
+            rag_diagnostics=rag_diag,
             passed=case_passed,
             score=case_score,
+        )
+
+    def _evaluate_case(self, case: TestCase) -> CaseResult:
+        if self.trials == 1:
+            return self._run_single_trial(case)
+
+        trial_results = [self._run_single_trial(case) for _ in range(self.trials)]
+        scores = [r.score for r in trial_results]
+        passed_trials = sum(1 for r in trial_results if r.passed)
+        failed_trials = self.trials - passed_trials
+        score_mean = _clamp_unit(statistics.fmean(scores))
+        score_std = statistics.pstdev(scores) if len(scores) > 1 else 0.0
+        is_flaky = 0 < passed_trials < self.trials
+
+        # Pick first failing trial as representative for debugging; otherwise last passing trial
+        representative = next((r for r in trial_results if not r.passed), trial_results[-1])
+        avg_latency = statistics.fmean(r.latency_ms for r in trial_results)
+
+        summary = TrialSummary(
+            trials=self.trials,
+            passed_trials=passed_trials,
+            failed_trials=failed_trials,
+            scores=[round(s, 4) for s in scores],
+            score_mean=round(score_mean, 4),
+            score_std=round(score_std, 4),
+            score_min=round(min(scores), 4),
+            score_max=round(max(scores), 4),
+            is_flaky=is_flaky,
+        )
+        return representative.model_copy(
+            update={
+                "passed": failed_trials == 0,
+                "score": score_mean,
+                "latency_ms": avg_latency,
+                "trial_summary": summary,
+            }
         )
 
     def run(self, dataset: Dataset) -> RunReport:
@@ -126,6 +170,7 @@ def run_evaluation(
     use_semantic: bool = True,
     model: str | None = None,
     concurrency: int = 1,
+    trials: int = 1,
 ) -> RunReport:
     """Convenience function executing a Dataset evaluation via EvaluationRunner."""
     runner = EvaluationRunner(
@@ -134,5 +179,6 @@ def run_evaluation(
         use_semantic=use_semantic,
         model=model,
         concurrency=concurrency,
+        trials=trials,
     )
     return runner.run(dataset)

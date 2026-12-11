@@ -70,6 +70,24 @@ def _classify_pair(
             ),
         )
 
+    if cand.trial_summary is not None and cand.trial_summary.is_flaky:
+        ts = cand.trial_summary
+        return CaseDiff(
+            case_id=base.case_id,
+            verdict=CaseVerdict.FLAKY,
+            baseline_passed=base.passed,
+            candidate_passed=cand.passed,
+            baseline_score=base.score,
+            candidate_score=cand.score,
+            baseline_revision=base_rev,
+            candidate_revision=cand_rev,
+            reason=(
+                f"Flaky candidate across {ts.trials} trials "
+                f"({ts.passed_trials}/{ts.trials} passed, mean={ts.score_mean:.3f}, "
+                f"std={ts.score_std:.3f}) on unchanged revision {base_rev}."
+            ),
+        )
+
     if base.passed and not cand.passed:
         verdict = CaseVerdict.TRUE_REGRESSION
         reason = (
@@ -132,6 +150,7 @@ def compare_reports(
     candidate: RunReport,
     *,
     score_drop_threshold: float = 0.15,
+    fail_on_flaky: bool = False,
 ) -> DiffReport:
     """Compare a candidate RunReport against a baseline RunReport."""
     if (
@@ -164,6 +183,7 @@ def compare_reports(
     true_regressions = counts[CaseVerdict.TRUE_REGRESSION]
     doc_evolutions = counts[CaseVerdict.DOC_EVOLUTION]
     improvements = counts[CaseVerdict.IMPROVEMENT]
+    flaky_cases = counts[CaseVerdict.FLAKY]
     unchanged_pass = counts[CaseVerdict.UNCHANGED_PASS]
     unchanged_fail = counts[CaseVerdict.UNCHANGED_FAIL]
     added = counts[CaseVerdict.ADDED]
@@ -188,10 +208,11 @@ def compare_reports(
     return DiffReport(
         baseline_run_id=baseline.run_id,
         candidate_run_id=candidate.run_id,
-        has_true_regression=true_regressions > 0,
+        has_true_regression=(true_regressions > 0) or (fail_on_flaky and flaky_cases > 0),
         true_regressions=true_regressions,
         doc_evolutions=doc_evolutions,
         improvements=improvements,
+        flaky_cases=flaky_cases,
         unchanged_pass=unchanged_pass,
         unchanged_fail=unchanged_fail,
         added=added,

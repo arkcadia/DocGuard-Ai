@@ -154,8 +154,8 @@ docguard run -d datasets/cloudpulse_v1.json -t http://127.0.0.1:8000 --allow-loc
 # Live Ollama judge run (uses DOCGUARD_OLLAMA_MODEL or --model, default qwen2.5:7b)
 docguard run -d datasets/cloudpulse_v2.json -t http://127.0.0.1:8000 --allow-localhost --model qwen2.5:7b -o reports/v2_live.json
 
-# Concurrent run using a docguard.toml adapter & OpenAI-compatible judge config
-docguard run -d datasets/cloudpulse_v2.json --config docguard.toml --concurrency 4 -o reports/v2_fast.json
+# Concurrent run with 3 repeated trials per case for flake detection
+docguard run -d datasets/cloudpulse_v2.json --config docguard.toml --concurrency 4 --trials 3 -o reports/v2_trials.json
 ```
 
 Example `docguard.toml` (supports `"docguard"`, `"openai_chat"`, or `"custom"` dot-path response extraction and env-var auth — secrets are never written into config files or reports):
@@ -193,8 +193,8 @@ docguard compare \
 ```
 
 Exit codes:
-- `0` when `has_true_regression` is `False` (including when `DOC_EVOLUTION` cases occur due to changed `source_revision`).
-- `1` when `has_true_regression` is `True` (pass-to-fail or score drop exceeding `--threshold` on unchanged `source_revision`).
+- `0` when `has_true_regression` is `False` (including when `DOC_EVOLUTION` or non-blocking `FLAKY` cases occur).
+- `1` when `has_true_regression` is `True` (pass-to-fail or score drop exceeding `--threshold` on unchanged `source_revision`, or flaky multi-trial cases when `--fail-on-flaky` is enabled).
 - `2` on invalid input files or threshold errors.
 
 ### 4. `docguard propose` — Generate candidate test proposals from Markdown diffs

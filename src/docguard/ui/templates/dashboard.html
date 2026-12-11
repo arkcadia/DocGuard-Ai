@@ -1247,6 +1247,7 @@
         if (state.selectedBucket && !(c.failure_categories || []).includes(state.selectedBucket)) return false;
         if (!state.selectedDoc && !state.selectedBucket) {
           if (state.filterTab === 'attention' && c.severity !== 'critical' && c.severity !== 'warning') return false;
+          if (state.filterTab === 'flaky' && c.verdict !== 'flaky') return false;
           if (state.filterTab === 'evolution' && c.verdict !== 'doc_evolution') return false;
           if (state.filterTab === 'passing' && (!c.passed || c.verdict === 'true_regression')) return false;
         }
@@ -1538,15 +1539,21 @@
     function renderFiltersAndBuckets() {
       const all = state.payload.cases || [];
       const attentionCount = all.filter(c => c.severity === 'critical' || c.severity === 'warning').length;
+      const flakyCount = all.filter(c => c.verdict === 'flaky').length;
       const evoCount = all.filter(c => c.verdict === 'doc_evolution').length;
       const passCount = all.filter(c => c.passed && c.verdict !== 'true_regression').length;
 
-      document.getElementById('filter-tabs').innerHTML = [
+      const tabs = [
         { key: 'all', label: 'All', count: all.length },
         { key: 'attention', label: 'Regressions & Failures', count: attentionCount },
+      ];
+      if (flakyCount > 0) tabs.push({ key: 'flaky', label: 'Flaky', count: flakyCount });
+      tabs.push(
         { key: 'evolution', label: 'Doc evolution', count: evoCount },
         { key: 'passing', label: 'Passing', count: passCount }
-      ].map(t => `
+      );
+
+      document.getElementById('filter-tabs').innerHTML = tabs.map(t => `
         <button class="ftab ${!state.selectedDoc && !state.selectedBucket && state.filterTab === t.key ? 'active' : ''}"
           role="tab" aria-selected="${state.filterTab === t.key ? 'true' : 'false'}" onclick="setFilterTab('${t.key}')">
           <span>${esc(t.label)}</span>
@@ -1582,6 +1589,7 @@
     function verdictCellInfo(v) {
       switch (v) {
         case 'true_regression': return ['Regression', 'dot-err', 'verdict-reg'];
+        case 'flaky': return ['Flaky', 'dot-warn', 'verdict-warn'];
         case 'doc_evolution': return ['Doc evolution', 'dot-info', 'verdict-evo'];
         case 'improvement': return ['Improved', 'dot-ok', 'verdict-ok'];
         case 'unchanged_fail': return ['Failed', 'dot-warn', 'verdict-warn'];
@@ -1724,6 +1732,43 @@
           <div class="kv-cell"><div class="kv-k">Latency</div><div class="kv-v">${fmtMs(c.latency_ms)}</div></div>
           <div class="kv-cell"><div class="kv-k">Tokens</div><div class="kv-v">${c.estimated_tokens}</div></div>
         </div>
+
+        ${(c.retrieval_recall != null || c.faithfulness_score != null || (c.unsupported_claims && c.unsupported_claims.length)) ? `
+          <div class="insp-section">
+            <div class="insp-label">
+              <span>RAG grounding</span>
+              <span class="mono">retrieval vs. faithfulness</span>
+            </div>
+            <div class="kv-grid tabular">
+              <div class="kv-cell"><div class="kv-k">Retrieval recall</div><div class="kv-v">${c.retrieval_recall == null ? '—' : fmtPct(c.retrieval_recall)}</div></div>
+              <div class="kv-cell"><div class="kv-k">Precision</div><div class="kv-v">${c.retrieval_precision == null ? '—' : fmtPct(c.retrieval_precision)}</div></div>
+              <div class="kv-cell"><div class="kv-k">Faithfulness</div><div class="kv-v" style="color:${c.faithfulness_score != null && c.faithfulness_score < 0.7 ? 'var(--err)' : 'inherit'};">${c.faithfulness_score == null ? '—' : fmtScore(c.faithfulness_score)}</div></div>
+            </div>
+            ${(c.unsupported_claims && c.unsupported_claims.length) ? `
+              <div class="assert-list">
+                ${c.unsupported_claims.map(claim => `
+                  <div class="assert-row fail">
+                    <span class="assert-status fail">CLAIM</span>
+                    <div class="assert-detail" style="margin-top:0;color:var(--fg);">${esc(claim)}</div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+
+        ${c.trial_summary ? `
+          <div class="insp-section">
+            <div class="insp-label">
+              <span>Multi-trial stability</span>
+              <span class="mono">${c.trial_summary.passed_trials}/${c.trial_summary.trials} passed</span>
+            </div>
+            <div class="next-step-box mono" style="font-size:12px;">
+              <div>mean=${fmtScore(c.trial_summary.score_mean)} · σ=${Number(c.trial_summary.score_std).toFixed(2)} · range=${fmtScore(c.trial_summary.score_min)}–${fmtScore(c.trial_summary.score_max)}${c.trial_summary.is_flaky ? ' · FLAKY' : ''}</div>
+              <div class="muted">trials: [${(c.trial_summary.scores || []).map(s => fmtScore(s)).join(', ')}]</div>
+            </div>
+          </div>
+        ` : ''}
 
         <div class="insp-section">
           <div class="insp-label">

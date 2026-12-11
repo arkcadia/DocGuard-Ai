@@ -149,6 +149,7 @@ def test_compare_reports_all_seven_verdict_states() -> None:
         "improvement": 1,
         "true_regression": 1,
         "doc_evolution": 1,
+        "flaky": 0,
         "added": 1,
         "removed": 1,
     }
