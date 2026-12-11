@@ -29,6 +29,7 @@ from docguard.llm.ollama import OllamaProvider
 from docguard.models.dataset import Dataset
 from docguard.models.proposal import ProposalBatch
 from docguard.models.report import RunReport
+from docguard.proposals.applier import ApplyDecision, ApplyResult, apply_proposals
 from docguard.proposals.doc_diff import diff_directories
 from docguard.proposals.generator import generate_proposals
 from docguard.ui.analytics import DashboardPayload, build_dashboard_payload
@@ -173,6 +174,28 @@ class ProposalsResponse(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
     batch: ProposalBatch
+
+
+class ApplyProposalsRequest(BaseModel):
+    """Request payload for applying reviewed proposals onto a local dataset."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    dataset_name: str = Field(min_length=1)
+    batch: ProposalBatch
+    decisions: list[ApplyDecision] = Field(default_factory=list)
+    new_version: str | None = None
+    new_source_revision: str | None = None
+    update_existing_matching_doc: bool = False
+
+
+class ApplyProposalsResponse(BaseModel):
+    """Response returned after building an updated Dataset from reviewed proposals."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    result: ApplyResult
+    filename: str
 
 
 class UIState:
@@ -551,6 +574,37 @@ def create_ui_app(
         diffs = diff_directories(v1_dir, v2_dir)
         batch = generate_proposals(diffs, FakeLLMProvider(), source_revision="v2")
         return ProposalsResponse(batch=batch)
+
+    @app.post("/api/proposals/apply", response_model=ApplyProposalsResponse)
+    def api_apply_proposals(req: ApplyProposalsRequest) -> ApplyProposalsResponse:
+        try:
+            dataset = state.load_dataset(req.dataset_name)
+        except (ValueError, FileNotFoundError, ValidationError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        try:
+            result = apply_proposals(
+                dataset,
+                req.batch,
+                decisions=req.decisions,
+                new_version=req.new_version,
+                new_source_revision=req.new_source_revision,
+                update_existing_matching_doc=req.update_existing_matching_doc,
+            )
+        except (ValueError, ValidationError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        safe_rev = "".join(
+            ch if ch.isalnum() or ch in ("-", "_", ".") else "_"
+            for ch in result.dataset.source_revision
+        )
+        safe_name = "".join(
+            ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in result.dataset.name
+        )
+        return ApplyProposalsResponse(
+            result=result,
+            filename=f"{safe_name}_{safe_rev or 'updated'}.json",
+        )
 
     @app.get("/api/export/html", response_class=HTMLResponse)
     def api_export_html(

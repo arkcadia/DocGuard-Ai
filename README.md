@@ -197,7 +197,22 @@ docguard propose \
   --output reports/git_proposals.json
 ```
 
-### 5. `docguard ui` — Launch the local eval comparison UI
+### 5. `docguard apply-proposals` — Apply reviewed proposals to a dataset
+
+Merge approved proposals from `docguard propose` into an updated versioned `Dataset` JSON (or review, edit, and download directly in the `Doc Proposals` modal of `docguard ui`):
+
+```bash
+docguard apply-proposals \
+  --dataset datasets/cloudpulse_v1.json \
+  --proposals reports/proposals.json \
+  --version 2.1 \
+  --output datasets/cloudpulse_v2_updated.json
+
+# Or selectively approve/reject by proposal ID or update atomically in place:
+docguard apply-proposals -d datasets/cloudpulse_v1.json -p reports/proposals.json --only prop-pricing-001 --in-place
+```
+
+### 6. `docguard ui` — Launch the local eval comparison UI
 
 See [Eval Comparison UI (`docguard ui`) & HTML Exports](#eval-comparison-ui-docguard-ui--html-exports) above for full options, shortcuts, and standalone export commands.
 

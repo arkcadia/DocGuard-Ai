@@ -222,7 +222,7 @@ def test_cli_run_writes_markdown_out(tmp_path: Path) -> None:
 
 
 def test_cli_propose_directory_diff(tmp_path: Path) -> None:
-    """`docguard propose` generates a valid ProposalBatch JSON from v1 -> v2 docs."""
+    """`docguard propose` + `apply-proposals` round-trips into a valid runnable Dataset."""
     out_file = tmp_path / "proposals.json"
     result = runner.invoke(
         app,
@@ -244,6 +244,48 @@ def test_cli_propose_directory_diff(tmp_path: Path) -> None:
     assert batch.source_revision == "v2"
     assert "pricing.md" in batch.changed_files
     assert len(batch.proposals) >= 1
+
+    updated_ds_path = tmp_path / "cloudpulse_v2_applied.json"
+    first_pid = batch.proposals[0].proposal_id
+    apply_res = runner.invoke(
+        app,
+        [
+            "apply-proposals",
+            "--dataset",
+            str(DATASETS_DIR / "cloudpulse_v1.json"),
+            "--proposals",
+            str(out_file),
+            "--only",
+            first_pid,
+            "--version",
+            "2.1",
+            "--output",
+            str(updated_ds_path),
+        ],
+    )
+    assert apply_res.exit_code == 0, apply_res.stdout
+    from docguard.models import Dataset
+
+    updated_ds = Dataset.model_validate_json(updated_ds_path.read_text(encoding="utf-8"))
+    assert updated_ds.version == "2.1"
+    assert updated_ds.source_revision == "v2"
+    assert len(updated_ds.cases) == 16
+
+    bad_apply = runner.invoke(
+        app,
+        [
+            "apply-proposals",
+            "--dataset",
+            str(DATASETS_DIR / "cloudpulse_v1.json"),
+            "--proposals",
+            str(out_file),
+            "--only",
+            "nonexistent-prop",
+            "--output",
+            str(tmp_path / "bad.json"),
+        ],
+    )
+    assert bad_apply.exit_code == 2
 
 
 def test_cli_demo_one_shot_offline() -> None:

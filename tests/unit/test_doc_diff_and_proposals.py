@@ -47,7 +47,15 @@ def _init_git_repo(repo: Path) -> None:
 
 def test_proposals_package_exports() -> None:
     """docguard.proposals exports expected public symbols in __all__."""
-    expected = ["DocDiff", "diff_directories", "diff_git_refs", "generate_proposals"]
+    expected = [
+        "ApplyDecision",
+        "ApplyResult",
+        "DocDiff",
+        "apply_proposals",
+        "diff_directories",
+        "diff_git_refs",
+        "generate_proposals",
+    ]
     assert proposals_pkg.__all__ == expected
     for name in expected:
         assert hasattr(proposals_pkg, name)
