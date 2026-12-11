@@ -1073,6 +1073,20 @@ def ui_cmd(
             help="Optional directory of RunReport JSON files to load into trend history.",
         ),
     ] = None,
+    store_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--store-dir",
+            help="Optional directory to persist UI-triggered runs across restarts.",
+        ),
+    ] = None,
+    persist: Annotated[
+        bool,
+        typer.Option(
+            "--persist/--no-persist",
+            help="Auto-persist UI runs in .docguard/runs/ (shorthand for --store-dir).",
+        ),
+    ] = False,
     threshold: Annotated[
         float,
         typer.Option(
@@ -1121,6 +1135,9 @@ def ui_cmd(
         base_report = loaded_runs[-2][1]
         cand_report = loaded_runs[-1][1]
 
+    resolved_store_dir = (
+        store_dir if store_dir is not None else (Path(".docguard/runs") if persist else None)
+    )
     should_preload_demo = demo and not loaded_runs and base_report is None and cand_report is None
 
     ui_app = create_ui_app(
@@ -1129,6 +1146,7 @@ def ui_cmd(
         initial_runs=loaded_runs,
         preload_demo=should_preload_demo,
         threshold=threshold,
+        store_dir=resolved_store_dir,
     )
 
     url = f"http://{host}:{port}"

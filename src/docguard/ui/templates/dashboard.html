@@ -935,8 +935,14 @@
       </div>
       <div class="filter-right">
         <span id="active-filters-slot"></span>
+        <div id="view-switch" class="seg hidden" role="group" aria-label="Grid layout">
+          <button id="view-cases" class="seg-btn" aria-pressed="true" onclick="setGridView('cases')">Cases</button>
+          <button id="view-matrix" class="seg-btn" aria-pressed="false" onclick="setGridView('matrix')">Matrix</button>
+        </div>
         <input id="search-input" class="search-input" type="search" placeholder="Filter cases, docs, output…"
           aria-label="Filter cases" oninput="onSearchInput(this.value)" />
+        <button class="btn btn-ghost" onclick="exportFilteredCsv()" title="Export filtered cases as CSV">CSV</button>
+        <button class="btn btn-ghost" onclick="exportFilteredJson()" title="Export filtered cases as JSON">JSON</button>
       </div>
     </section>
 
@@ -944,7 +950,7 @@
     <main id="workspace" class="workspace">
       <div class="table-pane">
         <table class="eval-grid">
-          <thead>
+          <thead id="eval-thead">
             <tr>
               <th style="width:76px;">Case</th>
               <th style="width:154px;">Document</th>
@@ -1122,6 +1128,7 @@
       payload: BOOTSTRAP.payload || null,
       datasets: BOOTSTRAP.datasets || [],
       lens: 'simple',
+      gridView: 'cases',
       filterTab: 'all',
       selectedDoc: null,
       selectedBucket: null,
@@ -1155,6 +1162,27 @@
       document.documentElement.setAttribute('data-theme', next);
       localStorage.setItem('docguard_theme', next);
       updateThemeIcon();
+      syncUrlParams();
+    }
+    function syncUrlParams() {
+      if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+      try {
+        const qs = new URLSearchParams(window.location.search);
+        const theme = document.documentElement.getAttribute('data-theme') || 'light';
+        if (theme === 'dark') qs.set('theme', 'dark');
+        else qs.delete('theme');
+        if (state.lens === 'expert') qs.set('lens', 'expert');
+        else qs.delete('lens');
+        if (state.gridView === 'matrix') qs.set('view', 'matrix');
+        else qs.delete('view');
+        if (state.selectedCaseId && state.inspectorOpen) qs.set('case', state.selectedCaseId);
+        else qs.delete('case');
+        const nextQuery = qs.toString();
+        const nextUrl = window.location.pathname + (nextQuery ? '?' + nextQuery : '');
+        window.history.replaceState(null, '', nextUrl);
+      } catch (_err) {
+        // Ignore history restrictions
+      }
     }
     function updateThemeIcon() {
       const cur = document.documentElement.getAttribute('data-theme') || 'light';
@@ -1264,6 +1292,14 @@
       document.getElementById('lens-simple').setAttribute('aria-pressed', mode === 'simple' ? 'true' : 'false');
       document.getElementById('lens-expert').setAttribute('aria-pressed', mode === 'expert' ? 'true' : 'false');
       renderTableAndInspector();
+      syncUrlParams();
+    }
+    function setGridView(mode) {
+      state.gridView = mode === 'matrix' ? 'matrix' : 'cases';
+      document.getElementById('view-cases').setAttribute('aria-pressed', state.gridView === 'cases' ? 'true' : 'false');
+      document.getElementById('view-matrix').setAttribute('aria-pressed', state.gridView === 'matrix' ? 'true' : 'false');
+      renderTableAndInspector();
+      syncUrlParams();
     }
     function setFilterTab(tab) {
       state.filterTab = tab;
@@ -1304,10 +1340,45 @@
       state.selectedCaseId = caseId;
       state.inspectorOpen = true;
       renderTableAndInspector();
+      syncUrlParams();
     }
     function closeInspector() {
       state.inspectorOpen = false;
       renderTableAndInspector();
+      syncUrlParams();
+    }
+    function csvEscape(v) {
+      const s = String(v == null ? '' : v);
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    function triggerClientDownload(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+    function exportFilteredCsv() {
+      const rows = getFilteredCases();
+      const header = ['case_id', 'source_doc', 'verdict', 'passed', 'det_score', 'sem_score', 'baseline_score', 'candidate_score', 'score_delta', 'latency_ms', 'plain_title'];
+      const lines = [header.join(',')].concat(
+        rows.map(c => [
+          c.case_id, c.source_doc, c.verdict, c.passed,
+          c.det_score, c.sem_score, c.baseline_score, c.candidate_score,
+          c.score_delta, c.latency_ms, c.plain_title
+        ].map(csvEscape).join(','))
+      );
+      triggerClientDownload('docguard-cases.csv', lines.join('\n') + '\n', 'text/csv;charset=utf-8');
+      showToast(`Exported ${rows.length} case(s) to CSV`);
+    }
+    function exportFilteredJson() {
+      const rows = getFilteredCases();
+      triggerClientDownload('docguard-cases.json', JSON.stringify(rows, null, 2) + '\n', 'application/json');
+      showToast(`Exported ${rows.length} case(s) to JSON`);
     }
     function toggleJson(caseId) {
       state.expandedJson[caseId] = !state.expandedJson[caseId];
@@ -1605,7 +1676,73 @@
         state.selectedCaseId = rows[0].case_id;
       }
 
+      const runs = (state.payload && state.payload.trend) || [];
+      const viewSwitch = document.getElementById('view-switch');
+      if (viewSwitch) viewSwitch.classList.toggle('hidden', runs.length < 2);
+      if (runs.length < 2 && state.gridView === 'matrix') {
+        state.gridView = 'cases';
+      }
+
+      const thead = document.getElementById('eval-thead');
       const tbody = document.getElementById('eval-tbody');
+
+      if (state.gridView === 'matrix' && runs.length >= 2) {
+        thead.innerHTML = `
+          <tr>
+            <th style="width:76px;">Case</th>
+            <th style="width:154px;">Document</th>
+            ${runs.map(r => {
+              const roleTag = r.is_candidate ? ' (cand)' : (r.is_baseline ? ' (base)' : '');
+              return `<th class="num" style="width:140px;" title="${esc(r.label)} · rev ${esc(r.source_revision)}">${esc(r.label)}${esc(roleTag)}</th>`;
+            }).join('')}
+          </tr>
+        `;
+        if (!rows.length) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="${2 + runs.length}" style="text-align:center;padding:36px;color:var(--muted);">
+                No cases match the active filter.
+                <button class="text-link" style="margin-left:8px;" onclick="clearSubFilters()">Reset filters</button>
+              </td>
+            </tr>
+          `;
+        } else {
+          tbody.innerHTML = rows.map(c => {
+            const isSel = c.case_id === state.selectedCaseId && state.inspectorOpen;
+            const cells = runs.map(r => {
+              const out = (r.case_outcomes || {})[c.case_id];
+              if (!out) return `<td class="num mono muted">—</td>`;
+              const dotCls = out.is_flaky ? 'dot-warn' : (out.passed ? 'dot-ok' : 'dot-err');
+              const bgStyle = out.passed ? '' : 'background:var(--err-bg);';
+              const txtCol = out.passed ? 'var(--fg)' : 'var(--err)';
+              return `<td class="num mono tabular" style="${bgStyle}color:${txtCol};"><span class="dot ${dotCls}" style="margin-right:6px;"></span>${fmtScore(out.score)}</td>`;
+            }).join('');
+            return `
+              <tr class="${isSel ? 'selected' : ''}" data-case-id="${esc(c.case_id)}" onclick="selectCase(this.dataset.caseId)">
+                <td class="cell-case">${esc(c.case_id)}</td>
+                <td class="cell-doc">${esc(c.source_doc || '—')}</td>
+                ${cells}
+              </tr>
+            `;
+          }).join('');
+        }
+        renderInspector();
+        return;
+      }
+
+      thead.innerHTML = `
+        <tr>
+          <th style="width:76px;">Case</th>
+          <th style="width:154px;">Document</th>
+          <th style="width:118px;">Status</th>
+          <th>Diagnosis / Case</th>
+          <th class="num" style="width:58px;">Det</th>
+          <th class="num" style="width:58px;">Sem</th>
+          <th class="num" style="width:162px;">Score</th>
+          <th class="num" style="width:70px;">Latency</th>
+        </tr>
+      `;
+
       if (!rows.length) {
         tbody.innerHTML = `
           <tr>
@@ -2239,13 +2376,27 @@
     });
 
     initTheme();
-    const urlLens = new URLSearchParams(window.location.search).get('lens');
-    if (urlLens === 'expert') {
+    const initParams = new URLSearchParams(window.location.search);
+    if (initParams.get('lens') === 'expert') {
       state.lens = 'expert';
       document.getElementById('lens-simple').setAttribute('aria-pressed', 'false');
       document.getElementById('lens-expert').setAttribute('aria-pressed', 'true');
     }
+    if (initParams.get('view') === 'matrix') {
+      state.gridView = 'matrix';
+      document.getElementById('view-cases').setAttribute('aria-pressed', 'false');
+      document.getElementById('view-matrix').setAttribute('aria-pressed', 'true');
+    }
+    const initCase = initParams.get('case');
+    if (initCase) {
+      state.selectedCaseId = initCase;
+      state.inspectorOpen = true;
+    }
     renderAll();
+    if (initCase) {
+      const selRow = document.querySelector(`tr[data-case-id="${CSS.escape(initCase)}"]`);
+      if (selRow) selRow.scrollIntoView({ block: 'nearest' });
+    }
   </script>
 </body>
 </html>

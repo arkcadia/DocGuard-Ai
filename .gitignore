@@ -23,6 +23,7 @@ htmlcov/
 reports/
 graphify-out/
 .superdesign/
+.docguard/
 
 # Environment & OS files
 .env

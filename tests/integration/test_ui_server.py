@@ -235,3 +235,33 @@ def test_cli_ui_help_and_html_out_export(tmp_path: Path) -> None:
     content = html_file.read_text(encoding="utf-8")
     assert '"static_mode": true' in content
     assert "TRUE_REGRESSION" in content or "true_regression" in content
+
+
+def test_ui_store_dir_persists_runs_across_restarts_and_exposes_matrix_outcomes(
+    tmp_path: Path,
+) -> None:
+    """Runs saved via store_dir survive server restarts and include matrix case_outcomes."""
+    store_dir = tmp_path / "persisted_runs"
+    app1 = create_ui_app(preload_demo=False, store_dir=store_dir)
+    client1 = TestClient(app1)
+
+    r1 = client1.post(
+        "/api/runs/demo",
+        json={"docs_version": "v2", "fault_mode": "none", "use_semantic": False},
+    )
+    assert r1.status_code == 200
+    r2 = client1.post(
+        "/api/runs/demo",
+        json={"docs_version": "v2", "fault_mode": "stale_pricing", "use_semantic": False},
+    )
+    assert r2.status_code == 200
+
+    # Recreate a brand-new FastAPI app pointing at the same store_dir
+    app2 = create_ui_app(preload_demo=False, store_dir=store_dir)
+    client2 = TestClient(app2)
+    dash = client2.get("/api/dashboard").json()
+    assert dash["mode"] == "compare"
+    assert len(dash["trend"]) == 2
+    assert "cp-01" in dash["trend"][0]["case_outcomes"]
+    assert dash["trend"][0]["case_outcomes"]["cp-01"]["passed"] is True
+    assert dash["trend"][1]["case_outcomes"]["cp-01"]["passed"] is False
