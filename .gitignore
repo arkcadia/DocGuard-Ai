@@ -22,6 +22,7 @@ build/
 htmlcov/
 reports/
 graphify-out/
+.superdesign/
 
 # Environment & OS files
 .env
