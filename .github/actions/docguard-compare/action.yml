@@ -1,0 +1,92 @@
+name: DocGuard Compare
+description: Compare baseline and candidate DocGuard RunReports, emit Markdown and HTML reports, and enforce CI regression gates.
+
+inputs:
+  baseline:
+    description: Path to baseline RunReport JSON file.
+    required: true
+  candidate:
+    description: Path to candidate RunReport JSON file.
+    required: true
+  threshold:
+    description: Score drop threshold for true regression detection (0.0-1.0).
+    required: false
+    default: "0.15"
+  html-out:
+    description: Output path for the standalone offline HTML comparison report.
+    required: false
+    default: "docguard-report.html"
+  markdown-out:
+    description: Output path for the GitHub Markdown comparison summary.
+    required: false
+    default: "docguard-summary.md"
+  python-version:
+    description: Python version to use when running DocGuard.
+    required: false
+    default: "3.12"
+  write-step-summary:
+    description: Append the generated Markdown summary to GITHUB_STEP_SUMMARY.
+    required: false
+    default: "true"
+
+outputs:
+  has-regression:
+    description: "'true' if true regressions were detected (exit code 1), otherwise 'false'."
+    value: ${{ steps.compare.outputs.has-regression }}
+  exit-code:
+    description: Exit code returned by `docguard compare`.
+    value: ${{ steps.compare.outputs.exit-code }}
+  markdown-path:
+    description: Path to the generated Markdown summary file.
+    value: ${{ inputs.markdown-out }}
+  html-path:
+    description: Path to the generated standalone HTML report file.
+    value: ${{ inputs.html-out }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install DocGuard
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        pip install -e "${{ github.action_path }}/../../.."
+
+    - name: Run docguard compare
+      id: compare
+      shell: bash
+      env:
+        BASELINE_PATH: ${{ inputs.baseline }}
+        CANDIDATE_PATH: ${{ inputs.candidate }}
+        THRESHOLD: ${{ inputs.threshold }}
+        HTML_OUT: ${{ inputs.html-out }}
+        MARKDOWN_OUT: ${{ inputs.markdown-out }}
+        WRITE_STEP_SUMMARY: ${{ inputs.write-step-summary }}
+      run: |
+        set +e
+        docguard compare \
+          --baseline "$BASELINE_PATH" \
+          --candidate "$CANDIDATE_PATH" \
+          --threshold "$THRESHOLD" \
+          --html-out "$HTML_OUT" \
+          --markdown-out "$MARKDOWN_OUT"
+        rc=$?
+        set -e
+
+        echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+        if [ "$rc" -eq 1 ]; then
+          echo "has-regression=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "has-regression=false" >> "$GITHUB_OUTPUT"
+        fi
+
+        if [ "$WRITE_STEP_SUMMARY" = "true" ] && [ -f "$MARKDOWN_OUT" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          cat "$MARKDOWN_OUT" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+        exit "$rc"

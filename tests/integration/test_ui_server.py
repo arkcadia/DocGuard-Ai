@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -144,15 +145,23 @@ def test_ui_server_ssrf_and_validation_guards() -> None:
     assert len(batch["proposals"]) >= 1
 
 
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def _strip_ansi(text: str) -> str:
+    return _ANSI_RE.sub("", text)
+
+
 def test_cli_ui_help_and_html_out_export(tmp_path: Path) -> None:
     """CLI exposes `ui` subcommand and `compare --html-out` writes standalone HTML."""
-    help_res = cli_runner.invoke(cli_app, ["--help"])
+    plain_env = {"NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "120"}
+    help_res = cli_runner.invoke(cli_app, ["--help"], env=plain_env)
     assert help_res.exit_code == 0
-    assert "ui" in help_res.stdout
+    assert "ui" in _strip_ansi(help_res.stdout)
 
-    ui_help = cli_runner.invoke(cli_app, ["ui", "--help"])
+    ui_help = cli_runner.invoke(cli_app, ["ui", "--help"], env=plain_env)
     assert ui_help.exit_code == 0
-    assert "--reports-dir" in ui_help.stdout
+    assert "--reports-dir" in _strip_ansi(ui_help.stdout)
 
     # Export a standalone HTML report via CLI using real preloaded demo reports
     ui_app = create_ui_app(preload_demo=True)
