@@ -36,6 +36,7 @@ def test_evaluators_package_exports() -> None:
     assert set(evaluators_pkg.__all__) == {
         "compute_technical_metrics",
         "evaluate_deterministic",
+        "evaluate_rag_diagnostics",
         "evaluate_semantic",
     }
 

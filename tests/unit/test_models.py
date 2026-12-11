@@ -39,11 +39,13 @@ def test_package_version_and_model_exports() -> None:
         "DeterministicResult",
         "DiffReport",
         "ProposalBatch",
+        "RAGDiagnostics",
         "RunReport",
         "SemanticResult",
         "TechnicalMetrics",
         "TestCase",
         "TestProposal",
+        "TrialSummary",
     }
     assert set(models.__all__) == expected_exports
     for name in expected_exports:

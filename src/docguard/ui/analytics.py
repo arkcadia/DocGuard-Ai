@@ -16,6 +16,7 @@ from docguard.models.report import (
     CaseVerdict,
     DiffReport,
     RunReport,
+    TrialSummary,
 )
 
 SeverityLevel = Literal["critical", "warning", "safe_evolution", "improved", "healthy"]
@@ -63,6 +64,11 @@ class CaseDiagnosis(BaseModel):
     judge_model: str | None = None
     judge_reasoning: str | None = None
     judge_error: str | None = None
+    retrieval_recall: float | None = None
+    retrieval_precision: float | None = None
+    faithfulness_score: float | None = None
+    unsupported_claims: list[str] = Field(default_factory=list)
+    trial_summary: TrialSummary | None = None
     diff_reason: str | None = None
     cli_repro: str = ""
     raw_case_result: dict[str, Any] | None = None
@@ -140,6 +146,7 @@ class GateSummary(BaseModel):
     overall_score: float
     true_regressions: int = 0
     doc_evolutions: int = 0
+    flaky_cases: int = 0
     improvements: int = 0
     unchanged_pass: int = 0
     unchanged_fail: int = 0
@@ -203,6 +210,10 @@ _FAILURE_BUCKET_META: dict[str, tuple[str, str]] = {
         "Quality Score Drop",
         "Case still passed checks, but its overall score dropped past the regression threshold.",
     ),
+    "flaky_behavior": (
+        "Flaky Multi-Trial Output",
+        "Case produced inconsistent pass/fail outcomes across repeated trials.",
+    ),
 }
 
 
@@ -239,6 +250,9 @@ def _classify_failure_categories(
 
     if result.semantic is not None and (not result.semantic.passed or result.semantic.error):
         _add("semantic_mismatch")
+
+    if result.trial_summary is not None and result.trial_summary.is_flaky:
+        _add("flaky_behavior")
 
     if (
         not categories
@@ -296,6 +310,21 @@ def _build_plain_language(
             f"Documentation revision changed from {b_rev} to {c_rev}. DocGuard recognized this as "
             "legitimate documentation evolution instead of triggering a false CI failure.",
             "No action required — optionally run `docguard propose` when further docs change.",
+        )
+
+    if verdict == CaseVerdict.FLAKY or (
+        cand is not None and cand.trial_summary is not None and cand.trial_summary.is_flaky
+    ):
+        ts = cand.trial_summary if cand is not None else None
+        ratio = f"{ts.passed_trials}/{ts.trials}" if ts is not None else "mixed"
+        spread = f" (mean {ts.score_mean:.2f}, std {ts.score_std:.2f})" if ts is not None else ""
+        return (
+            f"Flaky output on {doc_label} ({ratio} trials passed)",
+            f"Repeated trials produced non-deterministic results{spread} on unchanged {doc_label}.",
+            (
+                "Lower generation temperature, tighten retriever determinism, "
+                "or inspect trial variance."
+            ),
         )
 
     if verdict == CaseVerdict.IMPROVEMENT:
@@ -446,7 +475,11 @@ def _severity_for_case(
         return "safe_evolution" if passed else "warning"
     if verdict == CaseVerdict.IMPROVEMENT.value:
         return "improved"
-    if verdict == CaseVerdict.UNCHANGED_FAIL.value or not passed:
+    if (
+        verdict == CaseVerdict.UNCHANGED_FAIL.value
+        or verdict == CaseVerdict.FLAKY.value
+        or not passed
+    ):
         return "warning"
     return "healthy"
 
@@ -696,6 +729,27 @@ def build_dashboard_payload(
                         if cand_res is not None and cand_res.semantic is not None
                         else None
                     ),
+                    retrieval_recall=(
+                        cand_res.rag_diagnostics.retrieval_recall
+                        if cand_res is not None and cand_res.rag_diagnostics is not None
+                        else None
+                    ),
+                    retrieval_precision=(
+                        cand_res.rag_diagnostics.retrieval_precision
+                        if cand_res is not None and cand_res.rag_diagnostics is not None
+                        else None
+                    ),
+                    faithfulness_score=(
+                        cand_res.rag_diagnostics.faithfulness_score
+                        if cand_res is not None and cand_res.rag_diagnostics is not None
+                        else None
+                    ),
+                    unsupported_claims=(
+                        list(cand_res.rag_diagnostics.unsupported_claims)
+                        if cand_res is not None and cand_res.rag_diagnostics is not None
+                        else []
+                    ),
+                    trial_summary=cand_res.trial_summary if cand_res is not None else None,
                     diff_reason=cd.reason,
                     cli_repro=repro,
                     raw_case_result=cand_res.model_dump(mode="json") if cand_res else None,
@@ -705,7 +759,13 @@ def build_dashboard_payload(
     else:
         for res in candidate.results:
             verdict_str = (
-                CaseVerdict.UNCHANGED_PASS.value if res.passed else CaseVerdict.UNCHANGED_FAIL.value
+                CaseVerdict.FLAKY.value
+                if (res.trial_summary is not None and res.trial_summary.is_flaky)
+                else (
+                    CaseVerdict.UNCHANGED_PASS.value
+                    if res.passed
+                    else CaseVerdict.UNCHANGED_FAIL.value
+                )
             )
             categories = _classify_failure_categories(res, None)
             plain_title, plain_summary, suggested_action = _build_plain_language(
@@ -747,6 +807,27 @@ def build_dashboard_payload(
                     judge_model=res.semantic.judge_model if res.semantic is not None else None,
                     judge_reasoning=res.semantic.reasoning if res.semantic is not None else None,
                     judge_error=res.semantic.error if res.semantic is not None else None,
+                    retrieval_recall=(
+                        res.rag_diagnostics.retrieval_recall
+                        if res.rag_diagnostics is not None
+                        else None
+                    ),
+                    retrieval_precision=(
+                        res.rag_diagnostics.retrieval_precision
+                        if res.rag_diagnostics is not None
+                        else None
+                    ),
+                    faithfulness_score=(
+                        res.rag_diagnostics.faithfulness_score
+                        if res.rag_diagnostics is not None
+                        else None
+                    ),
+                    unsupported_claims=(
+                        list(res.rag_diagnostics.unsupported_claims)
+                        if res.rag_diagnostics is not None
+                        else []
+                    ),
+                    trial_summary=res.trial_summary,
                     cli_repro=repro,
                     raw_case_result=res.model_dump(mode="json"),
                 )
@@ -827,6 +908,7 @@ def build_dashboard_payload(
             overall_score=candidate.overall_score,
             true_regressions=resolved_diff.true_regressions,
             doc_evolutions=resolved_diff.doc_evolutions,
+            flaky_cases=resolved_diff.flaky_cases,
             improvements=resolved_diff.improvements,
             unchanged_pass=resolved_diff.unchanged_pass,
             unchanged_fail=resolved_diff.unchanged_fail,

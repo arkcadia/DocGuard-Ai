@@ -9,9 +9,11 @@ from docguard.models.report import (
     CaseVerdict,
     DeterministicResult,
     DiffReport,
+    RAGDiagnostics,
     RunReport,
     SemanticResult,
     TechnicalMetrics,
+    TrialSummary,
 )
 
 __all__ = [
@@ -23,9 +25,11 @@ __all__ = [
     "DeterministicResult",
     "DiffReport",
     "ProposalBatch",
+    "RAGDiagnostics",
     "RunReport",
     "SemanticResult",
     "TechnicalMetrics",
     "TestCase",
     "TestProposal",
+    "TrialSummary",
 ]

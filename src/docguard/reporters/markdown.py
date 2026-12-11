@@ -54,6 +54,7 @@ def _verdict_label(verdict: CaseVerdict) -> str:
     labels: dict[CaseVerdict, str] = {
         CaseVerdict.TRUE_REGRESSION: "True regression",
         CaseVerdict.DOC_EVOLUTION: "Doc evolution",
+        CaseVerdict.FLAKY: "Flaky",
         CaseVerdict.IMPROVEMENT: "Improved",
         CaseVerdict.UNCHANGED_PASS: "Pass",
         CaseVerdict.UNCHANGED_FAIL: "Unchanged failure",
@@ -240,7 +241,8 @@ def render_diff_markdown(
     attention = [
         cd
         for cd in diff.case_diffs
-        if cd.verdict in (CaseVerdict.TRUE_REGRESSION, CaseVerdict.UNCHANGED_FAIL)
+        if cd.verdict
+        in (CaseVerdict.TRUE_REGRESSION, CaseVerdict.FLAKY, CaseVerdict.UNCHANGED_FAIL)
     ]
     evolutions = [cd for cd in diff.case_diffs if cd.verdict == CaseVerdict.DOC_EVOLUTION]
     others = [
@@ -249,6 +251,7 @@ def render_diff_markdown(
         if cd.verdict
         not in (
             CaseVerdict.TRUE_REGRESSION,
+            CaseVerdict.FLAKY,
             CaseVerdict.UNCHANGED_FAIL,
             CaseVerdict.DOC_EVOLUTION,
         )
