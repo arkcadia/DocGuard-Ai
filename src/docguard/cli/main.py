@@ -30,6 +30,7 @@ from demo_assistant.generator import (
     VALID_FAULT_MODES,
     VALID_GENERATOR_MODES,
 )
+from docguard.config import DocGuardConfig, load_config
 from docguard.connector.http_client import SafeAssistantClient
 from docguard.connector.security import SSRFError
 from docguard.engine.comparator import compare_reports
@@ -37,6 +38,7 @@ from docguard.engine.runner import run_evaluation
 from docguard.llm.base import LLMMessage, LLMProvider, LLMProviderError
 from docguard.llm.fake import FakeLLMProvider
 from docguard.llm.ollama import OllamaProvider
+from docguard.llm.openai_compat import OpenAICompatibleProvider
 from docguard.models.dataset import Dataset
 from docguard.models.proposal import ProposalBatch
 from docguard.models.report import CaseVerdict, DiffReport, RunReport
@@ -320,9 +322,13 @@ def run_cmd(
         typer.Option("--dataset", "-d", help="Path to evaluation Dataset JSON file."),
     ],
     target: Annotated[
-        str,
-        typer.Option("--target", "-t", help="Assistant base URL (http/https)."),
-    ],
+        str | None,
+        typer.Option("--target", "-t", help="Assistant base URL (http/https; or set in --config)."),
+    ] = None,
+    config: Annotated[
+        Path | None,
+        typer.Option("--config", help="Optional path to docguard.toml or docguard.json config."),
+    ] = None,
     output: Annotated[
         Path | None,
         typer.Option("--output", "-o", help="Optional path to write RunReport JSON."),
@@ -353,34 +359,118 @@ def run_cmd(
         bool,
         typer.Option("--no-semantic", help="Skip LLM-as-a-Judge semantic evaluation."),
     ] = False,
+    provider: Annotated[
+        str | None,
+        typer.Option(
+            "--provider",
+            help="Judge provider override: ollama, openai_compat, or fake.",
+        ),
+    ] = None,
+    judge_base_url: Annotated[
+        str | None,
+        typer.Option("--judge-base-url", help="Override base URL for judge provider."),
+    ] = None,
+    judge_api_key_env: Annotated[
+        str | None,
+        typer.Option(
+            "--judge-api-key-env",
+            help="Environment variable name holding judge API key (for openai_compat).",
+        ),
+    ] = None,
     model: Annotated[
         str | None,
         typer.Option("--model", "-m", help="Override judge model name (default: qwen2.5:7b)."),
     ] = None,
+    concurrency: Annotated[
+        int | None,
+        typer.Option(
+            "--concurrency",
+            "-j",
+            help="Number of concurrent case evaluations (1-32).",
+        ),
+    ] = None,
     timeout: Annotated[
-        float,
+        float | None,
         typer.Option("--timeout", help="HTTP request timeout in seconds."),
-    ] = 10.0,
+    ] = None,
 ) -> None:
     """Run an evaluation dataset against a target HTTP RAG assistant."""
     ds = _load_dataset(dataset)
     if model is not None and not model.strip():
         _fail("model must not be empty or whitespace-only", code=2)
 
-    llm: LLMProvider | None = None if no_semantic else _build_llm(fake_llm=fake_llm, model=model)
+    cfg = DocGuardConfig()
+    if config is not None:
+        try:
+            cfg = load_config(config)
+        except (FileNotFoundError, OSError, ValueError, ValidationError) as exc:
+            _fail(f"Invalid config ({config}): {exc}", code=2)
+
+    resolved_target = target if target is not None else cfg.target_url
+    if not resolved_target or not resolved_target.strip():
+        _fail("Missing target URL: pass --target URL or set target_url in --config.", code=2)
+
+    resolved_allow_localhost = allow_localhost or cfg.allow_localhost
+    resolved_timeout = timeout if timeout is not None else cfg.runner.timeout
+    resolved_concurrency = concurrency if concurrency is not None else cfg.runner.concurrency
+    resolved_model = model if model is not None else cfg.judge.model
+
+    if fake_llm:
+        resolved_provider = "fake"
+    elif provider is not None:
+        resolved_provider = provider.strip().lower()
+    else:
+        resolved_provider = cfg.judge.provider
+
+    if resolved_provider not in {"ollama", "openai_compat", "fake"}:
+        _fail(
+            f"Unsupported --provider {resolved_provider!r}; "
+            "expected 'ollama', 'openai_compat', or 'fake'.",
+            code=2,
+        )
+
+    llm: LLMProvider | None
+    if no_semantic:
+        llm = None
+    elif resolved_provider == "fake":
+        llm = _build_llm(fake_llm=True, model=resolved_model)
+    elif resolved_provider == "openai_compat":
+        try:
+            llm = OpenAICompatibleProvider(
+                base_url=judge_base_url if judge_base_url is not None else cfg.judge.base_url,
+                model=resolved_model,
+                api_key_env=(
+                    judge_api_key_env if judge_api_key_env is not None else cfg.judge.api_key_env
+                ),
+                allow_localhost=resolved_allow_localhost or cfg.judge.allow_localhost,
+                timeout=cfg.judge.timeout,
+            )
+        except (SSRFError, ValueError) as exc:
+            _fail(str(exc), code=2)
+    else:
+        try:
+            llm = OllamaProvider(
+                base_url=judge_base_url if judge_base_url is not None else cfg.judge.base_url,
+                model=resolved_model,
+                timeout=cfg.judge.timeout,
+            )
+        except ValueError as exc:
+            _fail(str(exc), code=2)
 
     try:
         with SafeAssistantClient(
-            target,
-            allow_localhost=allow_localhost,
-            timeout=timeout,
+            resolved_target,
+            allow_localhost=resolved_allow_localhost,
+            timeout=resolved_timeout,
+            adapter=cfg.adapter,
         ) as client:
             report = run_evaluation(
                 ds,
                 client,
                 llm=llm,
                 use_semantic=not no_semantic,
-                model=model,
+                model=resolved_model,
+                concurrency=resolved_concurrency,
             )
     except (SSRFError, ValueError, RuntimeError) as exc:
         _fail(str(exc), code=2)

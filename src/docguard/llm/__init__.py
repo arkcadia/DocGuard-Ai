@@ -10,6 +10,7 @@ from docguard.llm.base import (
 )
 from docguard.llm.fake import FakeLLMCall, FakeLLMProvider
 from docguard.llm.ollama import OllamaProvider
+from docguard.llm.openai_compat import OpenAICompatibleProvider
 
 __all__ = [
     "FakeLLMCall",
@@ -19,6 +20,7 @@ __all__ = [
     "LLMProviderError",
     "LLMResponse",
     "OllamaProvider",
+    "OpenAICompatibleProvider",
     "estimate_messages_tokens",
     "estimate_tokens",
 ]

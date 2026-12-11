@@ -38,6 +38,7 @@ def test_llm_package_exports() -> None:
         "LLMProviderError",
         "LLMResponse",
         "OllamaProvider",
+        "OpenAICompatibleProvider",
         "estimate_messages_tokens",
         "estimate_tokens",
     ]
