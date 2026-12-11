@@ -1,6 +1,31 @@
 # DocGuard AI
 
-DocGuard AI is a local CLI regression-testing engine for documentation-grounded (RAG) AI assistants. It pairs a deterministic + LLM-as-a-Judge evaluation runner with a baseline comparator that distinguishes **true regressions** (failures on unchanged documentation) from **legitimate documentation evolution** (changes accompanied by a `source_revision` bump), plus a Markdown-diff test proposal generator.
+DocGuard AI is a local CLI regression-testing engine and evaluation workbench for documentation-grounded (RAG) AI assistants. It pairs a deterministic + LLM-as-a-Judge evaluation runner with a baseline comparator that distinguishes **true regressions** (failures on unchanged documentation) from **legitimate documentation evolution** (changes accompanied by a `source_revision` bump), a Markdown-diff test proposal generator, and a local eval comparison UI with standalone offline HTML exports.
+
+![DocGuard AI — Eval Comparison UI (Plain View, Light)](docs/assets/ui-plain-light.png)
+
+---
+
+## Quick Start (Python 3.11+)
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+Verify the CLI and launch the interactive eval dashboard with preloaded offline CloudPulse runs (`v1 clean`, `v2 clean`, and `v2 stale_pricing`):
+
+```bash
+docguard --help
+docguard ui --open
+```
+
+Or run the one-shot offline CLI showcase directly in the terminal:
+
+```bash
+docguard demo
+```
 
 ---
 
@@ -13,23 +38,50 @@ DocGuard AI is a local CLI regression-testing engine for documentation-grounded 
    - `evaluators/`: Deterministic checks (keywords, forbidden phrases, regex, citations, HTTP status, empty answer, latency) + semantic LLM-as-a-Judge (`OllamaProvider` or offline `FakeLLMProvider`) + technical metrics (`p50`/`p95` latency, error rate, estimated tokens).
    - `engine/`: `run_evaluation` producing `RunReport` JSON and `compare_reports` producing `DiffReport` JSON (`TRUE_REGRESSION` vs `DOC_EVOLUTION`).
    - `proposals/`: Directory and Git commit-to-commit Markdown diff parsers producing human-reviewable `ProposalBatch` JSON.
-   - `ui/`: Local **Health Pulse Analytics UI** (`docguard ui`) and standalone single-file HTML report exporter (`--html-out`) with a **Plain View ↔ Expert Diagnostics** progressive-disclosure toggle.
+   - `ui/`: Local FastAPI eval comparison UI (`analytics.py`, `server.py`, `export.py`, `templates/dashboard.html`) with **Plain View ↔ Expert Diagnostics** progressive disclosure and XSS-safe standalone single-file HTML exports (`--html-out`).
    - `cli/`: Typer + Rich CLI (`docguard run`, `compare`, `propose`, `demo`, `ui`).
 
 ---
 
-## Setup (Python 3.11+)
+## Eval Comparison UI (`docguard ui`) & HTML Exports
+
+`docguard ui` launches a self-contained local eval workbench (`http://127.0.0.1:8765` by default) designed for both quick triage and deep debugging:
+
+- **Dual-audience progressive disclosure (`Plain View` ↔ `Expert Diagnostics`):**
+  - **Plain View**: Plain-English root-cause diagnosis, question context, highlighted Baseline vs. Candidate answer diff, and recommended next step.
+  - **Expert Diagnostics**: 6-cell telemetry grid (`Deterministic`, `Semantic`, `Combined`, `HTTP`, `Latency`, `Tokens`), failing-first assertion breakdown, LLM judge reasoning, retrieved source citations, copyable CLI reproduction command, and raw JSON (`case_diff` + `case_result`).
+- **Top-level analytics & filtering**: Inline `Candidate vs. Baseline` selector and `±threshold` switcher, CI gate status (`Exit 0` / `Exit 1`), pass-rate ratio bar, 5-bin score distribution histogram, evaluator averages, latency & run-history sparkline, clickable per-document health filter (`Docs:`), failure-cause filters, and full-text search.
+- **Built-in Live Workbench**: Trigger offline CloudPulse fault-injection runs, run evaluations against custom HTTP endpoints (enforcing `SafeAssistantClient` SSRF checks), upload existing `RunReport` JSON files, diff `v1 → v2` docs into candidate test proposals, and export self-contained offline HTML reports.
+- **Keyboard shortcuts & URL options**:
+  - `j` / `k` or `↓` / `↑` — step through evaluation rows
+  - `e` — toggle `Plain View` ↔ `Expert Diagnostics`
+  - `Esc` — close modal or case inspector
+  - Query params: `?theme=light` (default), `?theme=dark`, `?lens=expert`
+
+![DocGuard AI — Eval Comparison UI (Expert Diagnostics, Dark)](docs/assets/ui-expert-dark.png)
+
+### Launching `docguard ui`
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
+# Preload offline CloudPulse v1/v2 showcase runs and open browser
+docguard ui --open
+
+# Compare two specific RunReport JSON files
+docguard ui --baseline reports/v2_clean.json --candidate reports/v2_stale.json
+
+# Load a directory of historical RunReport JSON files into the run switcher & trend sparkline
+docguard ui --reports-dir reports/ --port 8765
 ```
 
-Verify the CLI is installed:
+Options: `--host` (default `127.0.0.1`), `--port` / `-p` (default `8765`), `--baseline` / `-b`, `--candidate` / `-c`, `--reports-dir`, `--threshold` (default `0.15`), `--demo/--no-demo`, `--open/--no-open`.
+
+### Standalone Offline HTML Reports (`--html-out`)
+
+Export any CLI run or comparison as a single, zero-server HTML file (suitable for CI artifacts or sharing):
 
 ```bash
-docguard --help
+docguard run -d datasets/cloudpulse_v2.json -t http://127.0.0.1:8000 --allow-localhost --fake-llm --html-out reports/run.html
+docguard compare -b reports/v2_clean.json -c reports/v2_stale.json --html-out reports/diff.html
 ```
 
 ---
@@ -78,7 +130,8 @@ docguard run \
   --target http://127.0.0.1:8000 \
   --allow-localhost \
   --fake-llm \
-  --output reports/v2_clean.json
+  --output reports/v2_clean.json \
+  --html-out reports/v2_clean.html
 
 # Deterministic-only run (skip semantic judge)
 docguard run -d datasets/cloudpulse_v1.json -t http://127.0.0.1:8000 --allow-localhost --no-semantic -o reports/v1_det.json
@@ -87,7 +140,7 @@ docguard run -d datasets/cloudpulse_v1.json -t http://127.0.0.1:8000 --allow-loc
 docguard run -d datasets/cloudpulse_v2.json -t http://127.0.0.1:8000 --allow-localhost --model qwen2.5:7b -o reports/v2_live.json
 ```
 
-`docguard run` exits `0` when evaluation finishes (even if individual test cases fail) and writes `RunReport` JSON to `--output`. Invalid inputs, SSRF rejections, or configuration errors exit non-zero (`2`).
+`docguard run` exits `0` when evaluation finishes (even if individual test cases fail) and writes `RunReport` JSON to `--output` (and optionally a standalone HTML report to `--html-out`). Invalid inputs, SSRF rejections, or configuration errors exit non-zero (`2`).
 
 ### 3. `docguard compare` — Compare baseline vs. candidate reports
 
@@ -96,7 +149,8 @@ docguard compare \
   --baseline reports/v1_clean.json \
   --candidate reports/v2_clean.json \
   --threshold 0.15 \
-  --output reports/diff.json
+  --output reports/diff.json \
+  --html-out reports/diff.html
 ```
 
 Exit codes:
@@ -128,27 +182,9 @@ docguard propose \
   --output reports/git_proposals.json
 ```
 
-### 5. `docguard ui` — Launch the local Health Pulse Analytics UI
+### 5. `docguard ui` — Launch the local eval comparison UI
 
-Start the local web dashboard (preloads the offline CloudPulse `v1 clean`, `v2 clean`, and `v2 stale_pricing` showcase runs when no report files are passed):
-
-```bash
-docguard ui --open
-```
-
-Or open specific `RunReport` JSON files / a directory of historical runs:
-
-```bash
-docguard ui --baseline reports/v2_clean.json --candidate reports/v2_stale.json
-docguard ui --reports-dir reports/ --port 8765
-```
-
-You can also export any run or comparison as a 100% offline, standalone single-file HTML report directly from the CLI (ideal for CI artifacts):
-
-```bash
-docguard run -d datasets/cloudpulse_v2.json -t http://127.0.0.1:8000 --allow-localhost --fake-llm --html-out reports/run.html
-docguard compare -b reports/v2_clean.json -c reports/v2_stale.json --html-out reports/diff.html
-```
+See [Eval Comparison UI (`docguard ui`) & HTML Exports](#eval-comparison-ui-docguard-ui--html-exports) above for full options, shortcuts, and standalone export commands.
 
 ---
 
@@ -160,7 +196,7 @@ Run the self-contained offline end-to-end demonstration:
 .venv/bin/python scripts/run_e2e_demo.py
 ```
 
-The script boots ephemeral `demo_assistant` HTTP servers on `127.0.0.1`, exercises `SafeAssistantClient`, `run_evaluation`, `compare_reports`, `diff_directories`, and `generate_proposals` completely offline, and verifies both:
+The script boots ephemeral `demo_assistant` HTTP servers on `127.0.0.1`, exercises `SafeAssistantClient`, `run_evaluation`, `compare_reports`, `diff_directories`, and `generate_proposals` completely offline, and verifies:
 1. Legitimate documentation evolution (`v1 -> v2`, `100 -> 500` daily Free requests, `has_true_regression=False`).
 2. True regression detection (`v2` clean vs `v2` `stale_pricing`, `has_true_regression=True`).
 3. Candidate test proposal generation from `v1 -> v2` Markdown diffs.
@@ -205,7 +241,7 @@ ollama pull qwen2.5:7b
 
 ## Design Scope
 
-DocGuard AI is intentionally designed as a lightweight, self-contained local CLI tool with zero external infrastructure requirements:
+DocGuard AI is intentionally designed as a lightweight, self-contained local tool with zero external infrastructure requirements:
 - **No database or cloud lock-in**: Datasets, run reports, diff reports, and test proposals are plain Pydantic-validated JSON files that work directly in local workflows and CI pipelines.
 - **Offline-first & local-model friendly**: Works completely offline using deterministic assertions + `FakeLLMProvider`, or with local models via Ollama (`qwen2.5:7b`).
 - **Focused scope**: Runs entirely locally with no database, auth/multi-tenancy layer, or external vector store — pairing the core CLI engine with a self-contained local eval analytics UI (`docguard ui`) and standalone offline HTML exports (`--html-out`).
