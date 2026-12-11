@@ -39,6 +39,7 @@ from docguard.models.dataset import Dataset
 from docguard.models.report import CaseVerdict, DiffReport, RunReport
 from docguard.proposals.doc_diff import diff_directories, diff_git_refs
 from docguard.proposals.generator import generate_proposals
+from docguard.reporters.markdown import render_diff_markdown, render_run_markdown
 from docguard.ui.export import render_standalone_html
 from docguard.ui.server import create_ui_app
 
@@ -329,6 +330,13 @@ def run_cmd(
             help="Optional path to write a standalone Health Pulse HTML report.",
         ),
     ] = None,
+    markdown_out: Annotated[
+        Path | None,
+        typer.Option(
+            "--markdown-out",
+            help="Optional path to write a GitHub-flavored Markdown summary.",
+        ),
+    ] = None,
     allow_localhost: Annotated[
         bool,
         typer.Option("--allow-localhost", help="Allow loopback/localhost assistant URLs."),
@@ -377,6 +385,8 @@ def run_cmd(
         _write_json_output(output, report.model_dump_json(indent=2))
     if html_out is not None:
         _write_text_output(html_out, render_standalone_html(candidate=report))
+    if markdown_out is not None:
+        _write_text_output(markdown_out, render_run_markdown(report))
     _render_run_report(_stdout_console(), report)
 
 
@@ -399,6 +409,13 @@ def compare_cmd(
         typer.Option(
             "--html-out",
             help="Optional path to write a standalone Health Pulse HTML comparison report.",
+        ),
+    ] = None,
+    markdown_out: Annotated[
+        Path | None,
+        typer.Option(
+            "--markdown-out",
+            help="Optional path to write a GitHub-flavored Markdown PR summary.",
         ),
     ] = None,
     threshold: Annotated[
@@ -427,6 +444,16 @@ def compare_cmd(
                 candidate=cand_report,
                 baseline=base_report,
                 diff=diff,
+                threshold=threshold,
+            ),
+        )
+    if markdown_out is not None:
+        _write_text_output(
+            markdown_out,
+            render_diff_markdown(
+                diff,
+                baseline=base_report,
+                candidate=cand_report,
                 threshold=threshold,
             ),
         )

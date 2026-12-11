@@ -38,6 +38,7 @@ docguard demo
    - `evaluators/`: Deterministic checks (keywords, forbidden phrases, regex, citations, HTTP status, empty answer, latency) + semantic LLM-as-a-Judge (`OllamaProvider` or offline `FakeLLMProvider`) + technical metrics (`p50`/`p95` latency, error rate, estimated tokens).
    - `engine/`: `run_evaluation` producing `RunReport` JSON and `compare_reports` producing `DiffReport` JSON (`TRUE_REGRESSION` vs `DOC_EVOLUTION`).
    - `proposals/`: Directory and Git commit-to-commit Markdown diff parsers producing human-reviewable `ProposalBatch` JSON.
+   - `reporters/`: GitHub-flavored Markdown CI & PR summary renderers (`--markdown-out`).
    - `ui/`: Local FastAPI eval comparison UI (`analytics.py`, `server.py`, `export.py`, `templates/dashboard.html`) with **Plain View ↔ Expert Diagnostics** progressive disclosure and XSS-safe standalone single-file HTML exports (`--html-out`).
    - `cli/`: Typer + Rich CLI (`docguard run`, `compare`, `propose`, `demo`, `ui`).
 
@@ -75,13 +76,27 @@ docguard ui --reports-dir reports/ --port 8765
 
 Options: `--host` (default `127.0.0.1`), `--port` / `-p` (default `8765`), `--baseline` / `-b`, `--candidate` / `-c`, `--reports-dir`, `--threshold` (default `0.15`), `--demo/--no-demo`, `--open/--no-open`.
 
-### Standalone Offline HTML Reports (`--html-out`)
+### Standalone Offline HTML & GitHub Markdown Reports (`--html-out`, `--markdown-out`)
 
-Export any CLI run or comparison as a single, zero-server HTML file (suitable for CI artifacts or sharing):
+Export any CLI run or comparison as a single, zero-server HTML file or a GitHub-flavored Markdown PR/CI summary:
 
 ```bash
-docguard run -d datasets/cloudpulse_v2.json -t http://127.0.0.1:8000 --allow-localhost --fake-llm --html-out reports/run.html
-docguard compare -b reports/v2_clean.json -c reports/v2_stale.json --html-out reports/diff.html
+docguard run -d datasets/cloudpulse_v2.json -t http://127.0.0.1:8000 --allow-localhost --fake-llm \
+  --html-out reports/run.html --markdown-out reports/run.md
+docguard compare -b reports/v2_clean.json -c reports/v2_stale.json \
+  --html-out reports/diff.html --markdown-out reports/diff.md
+```
+
+For GitHub Actions CI pipelines, use the bundled composite action `.github/actions/docguard-compare` to compare reports, append the Markdown summary to `$GITHUB_STEP_SUMMARY`, and enforce exit code `1` on true regressions:
+
+```yaml
+- uses: ./.github/actions/docguard-compare
+  with:
+    baseline: reports/baseline.json
+    candidate: reports/candidate.json
+    threshold: "0.15"
+    html-out: reports/docguard-report.html
+    markdown-out: reports/docguard-summary.md
 ```
 
 ---

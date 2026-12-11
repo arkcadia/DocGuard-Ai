@@ -173,6 +173,7 @@ def test_cli_run_and_compare_evolution_vs_regression(tmp_path: Path) -> None:
     assert evo_diff.doc_evolutions == 2
 
     reg_diff_out = tmp_path / "regression.json"
+    reg_md_out = tmp_path / "regression.md"
     reg_res = runner.invoke(
         app,
         [
@@ -183,12 +184,41 @@ def test_cli_run_and_compare_evolution_vs_regression(tmp_path: Path) -> None:
             str(stale_out),
             "--output",
             str(reg_diff_out),
+            "--markdown-out",
+            str(reg_md_out),
         ],
     )
     assert reg_res.exit_code == 1, reg_res.stdout
     reg_diff = DiffReport.model_validate_json(reg_diff_out.read_text(encoding="utf-8"))
     assert reg_diff.has_true_regression is True
     assert reg_diff.true_regressions >= 1
+    reg_md = reg_md_out.read_text(encoding="utf-8")
+    assert "Blocked (Exit 1)" in reg_md
+    assert "Regressions & Failures" in reg_md
+
+
+def test_cli_run_writes_markdown_out(tmp_path: Path) -> None:
+    """`docguard run --markdown-out` writes a GitHub Markdown summary."""
+    md_out = tmp_path / "run.md"
+    with _run_demo_server(docs_version="v2", fault_mode="none") as v2_url:
+        res = runner.invoke(
+            app,
+            [
+                "run",
+                "--dataset",
+                str(DATASETS_DIR / "cloudpulse_v2.json"),
+                "--target",
+                v2_url,
+                "--allow-localhost",
+                "--no-semantic",
+                "--markdown-out",
+                str(md_out),
+            ],
+        )
+    assert res.exit_code == 0, res.stdout
+    md = md_out.read_text(encoding="utf-8")
+    assert "DocGuard Evaluation — All Passing" in md
+    assert "100% (15/15)" in md
 
 
 def test_cli_propose_directory_diff(tmp_path: Path) -> None:
