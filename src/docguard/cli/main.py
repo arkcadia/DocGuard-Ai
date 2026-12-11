@@ -8,6 +8,7 @@ import socket
 import sys
 import threading
 import time
+import webbrowser
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -38,6 +39,8 @@ from docguard.models.dataset import Dataset
 from docguard.models.report import CaseVerdict, DiffReport, RunReport
 from docguard.proposals.doc_diff import diff_directories, diff_git_refs
 from docguard.proposals.generator import generate_proposals
+from docguard.ui.export import render_standalone_html
+from docguard.ui.server import create_ui_app
 
 app = typer.Typer(
     name="docguard",
@@ -65,13 +68,18 @@ def _fail(message: str, code: int = 2) -> NoReturn:
     raise typer.Exit(code=code)
 
 
-def _write_json_output(path: Path, content: str) -> None:
-    """Write UTF-8 JSON content to `path`, creating parent directories if needed."""
+def _write_text_output(path: Path, content: str) -> None:
+    """Write UTF-8 text content to `path`, creating parent directories if needed."""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content + "\n", encoding="utf-8")
+        path.write_text(content, encoding="utf-8")
     except OSError as exc:
         _fail(f"Failed to write output file {path}: {exc}", code=2)
+
+
+def _write_json_output(path: Path, content: str) -> None:
+    """Write UTF-8 JSON content to `path`, creating parent directories if needed."""
+    _write_text_output(path, content + "\n")
 
 
 def _build_llm(*, fake_llm: bool, model: str | None) -> LLMProvider:
@@ -314,6 +322,13 @@ def run_cmd(
         Path | None,
         typer.Option("--output", "-o", help="Optional path to write RunReport JSON."),
     ] = None,
+    html_out: Annotated[
+        Path | None,
+        typer.Option(
+            "--html-out",
+            help="Optional path to write a standalone Health Pulse HTML report.",
+        ),
+    ] = None,
     allow_localhost: Annotated[
         bool,
         typer.Option("--allow-localhost", help="Allow loopback/localhost assistant URLs."),
@@ -360,6 +375,8 @@ def run_cmd(
 
     if output is not None:
         _write_json_output(output, report.model_dump_json(indent=2))
+    if html_out is not None:
+        _write_text_output(html_out, render_standalone_html(candidate=report))
     _render_run_report(_stdout_console(), report)
 
 
@@ -376,6 +393,13 @@ def compare_cmd(
     output: Annotated[
         Path | None,
         typer.Option("--output", "-o", help="Optional path to write DiffReport JSON."),
+    ] = None,
+    html_out: Annotated[
+        Path | None,
+        typer.Option(
+            "--html-out",
+            help="Optional path to write a standalone Health Pulse HTML comparison report.",
+        ),
     ] = None,
     threshold: Annotated[
         float,
@@ -396,6 +420,16 @@ def compare_cmd(
 
     if output is not None:
         _write_json_output(output, diff.model_dump_json(indent=2))
+    if html_out is not None:
+        _write_text_output(
+            html_out,
+            render_standalone_html(
+                candidate=cand_report,
+                baseline=base_report,
+                diff=diff,
+                threshold=threshold,
+            ),
+        )
     _render_diff_report(_stdout_console(), diff)
 
     if diff.has_true_regression:
@@ -713,6 +747,110 @@ def demo_cmd(
         _render_run_report(console, custom_report)
 
     sys.stdout.flush()
+
+
+@app.command("ui")
+def ui_cmd(
+    host: Annotated[
+        str,
+        typer.Option("--host", help="Bind host for the local Health Pulse UI server."),
+    ] = "127.0.0.1",
+    port: Annotated[
+        int,
+        typer.Option("--port", "-p", help="Bind port for the local Health Pulse UI server."),
+    ] = 8765,
+    baseline: Annotated[
+        Path | None,
+        typer.Option("--baseline", "-b", help="Optional baseline RunReport JSON to preload."),
+    ] = None,
+    candidate: Annotated[
+        Path | None,
+        typer.Option("--candidate", "-c", help="Optional candidate RunReport JSON to preload."),
+    ] = None,
+    reports_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--reports-dir",
+            help="Optional directory of RunReport JSON files to load into trend history.",
+        ),
+    ] = None,
+    threshold: Annotated[
+        float,
+        typer.Option(
+            "--threshold",
+            help="Score drop threshold for true regression detection (0.0-1.0).",
+        ),
+    ] = 0.15,
+    demo: Annotated[
+        bool,
+        typer.Option(
+            "--demo/--no-demo",
+            help="Preload built-in offline CloudPulse v1/v2 demo runs when no reports are given.",
+        ),
+    ] = True,
+    open_browser: Annotated[
+        bool,
+        typer.Option("--open/--no-open", help="Automatically open the UI URL in a browser."),
+    ] = False,
+) -> None:
+    """Launch the local Health Pulse analytics UI (Plain View + Expert Diagnostics)."""
+    if not host.strip():
+        _fail("--host must not be empty", code=2)
+    if not (1 <= port <= 65535):
+        _fail(f"Invalid --port {port}; expected 1..65535", code=2)
+    if isinstance(threshold, bool) or not math.isfinite(threshold) or not (0.0 <= threshold <= 1.0):
+        _fail("threshold must be a finite number between 0.0 and 1.0", code=2)
+
+    loaded_runs: list[tuple[str, RunReport]] = []
+    if reports_dir is not None:
+        if not reports_dir.exists() or not reports_dir.is_dir():
+            _fail(f"Reports directory not found: {reports_dir}", code=2)
+        dir_reports: list[tuple[str, RunReport]] = []
+        for path in sorted(reports_dir.glob("*.json")):
+            try:
+                rep = RunReport.model_validate_json(path.read_text(encoding="utf-8"))
+                dir_reports.append((path.stem, rep))
+            except (OSError, UnicodeDecodeError, ValidationError):
+                continue
+        dir_reports.sort(key=lambda item: item[1].timestamp)
+        loaded_runs.extend(dir_reports)
+
+    base_report = _load_run_report(baseline, "Baseline") if baseline is not None else None
+    cand_report = _load_run_report(candidate, "Candidate") if candidate is not None else None
+
+    if base_report is None and cand_report is None and len(loaded_runs) >= 2:
+        base_report = loaded_runs[-2][1]
+        cand_report = loaded_runs[-1][1]
+
+    should_preload_demo = demo and not loaded_runs and base_report is None and cand_report is None
+
+    ui_app = create_ui_app(
+        baseline=base_report,
+        candidate=cand_report,
+        initial_runs=loaded_runs,
+        preload_demo=should_preload_demo,
+        threshold=threshold,
+    )
+
+    url = f"http://{host}:{port}"
+    console = _stdout_console()
+    mode_note = (
+        "preloaded CloudPulse demo runs"
+        if should_preload_demo
+        else f"{len(ui_app.state.ui_state.list_runs())} loaded run(s)"
+    )
+    console.print(
+        f"[bold green]DocGuard Health Pulse UI[/bold green] listening at {escape_markup(url)} "
+        f"({escape_markup(mode_note)})"
+    )
+    sys.stdout.flush()
+
+    if open_browser:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+
+    config = uvicorn.Config(ui_app, host=host, port=port, log_level="warning")
+    server = uvicorn.Server(config)
+    server.run()
 
 
 if __name__ == "__main__":  # pragma: no cover

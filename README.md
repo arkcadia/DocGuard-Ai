@@ -13,7 +13,8 @@ DocGuard AI is a local CLI regression-testing engine for documentation-grounded 
    - `evaluators/`: Deterministic checks (keywords, forbidden phrases, regex, citations, HTTP status, empty answer, latency) + semantic LLM-as-a-Judge (`OllamaProvider` or offline `FakeLLMProvider`) + technical metrics (`p50`/`p95` latency, error rate, estimated tokens).
    - `engine/`: `run_evaluation` producing `RunReport` JSON and `compare_reports` producing `DiffReport` JSON (`TRUE_REGRESSION` vs `DOC_EVOLUTION`).
    - `proposals/`: Directory and Git commit-to-commit Markdown diff parsers producing human-reviewable `ProposalBatch` JSON.
-   - `cli/`: Typer + Rich CLI (`docguard run`, `compare`, `propose`, `demo`).
+   - `ui/`: Local **Health Pulse Analytics UI** (`docguard ui`) and standalone single-file HTML report exporter (`--html-out`) with a **Plain View ↔ Expert Diagnostics** progressive-disclosure toggle.
+   - `cli/`: Typer + Rich CLI (`docguard run`, `compare`, `propose`, `demo`, `ui`).
 
 ---
 
@@ -127,6 +128,28 @@ docguard propose \
   --output reports/git_proposals.json
 ```
 
+### 5. `docguard ui` — Launch the local Health Pulse Analytics UI
+
+Start the local web dashboard (preloads the offline CloudPulse `v1 clean`, `v2 clean`, and `v2 stale_pricing` showcase runs when no report files are passed):
+
+```bash
+docguard ui --open
+```
+
+Or open specific `RunReport` JSON files / a directory of historical runs:
+
+```bash
+docguard ui --baseline reports/v2_clean.json --candidate reports/v2_stale.json
+docguard ui --reports-dir reports/ --port 8765
+```
+
+You can also export any run or comparison as a 100% offline, standalone single-file HTML report directly from the CLI (ideal for CI artifacts):
+
+```bash
+docguard run -d datasets/cloudpulse_v2.json -t http://127.0.0.1:8000 --allow-localhost --fake-llm --html-out reports/run.html
+docguard compare -b reports/v2_clean.json -c reports/v2_stale.json --html-out reports/diff.html
+```
+
 ---
 
 ## Reproducible End-to-End Demo (`scripts/run_e2e_demo.py`)
@@ -185,7 +208,7 @@ ollama pull qwen2.5:7b
 DocGuard AI is intentionally designed as a lightweight, self-contained local CLI tool with zero external infrastructure requirements:
 - **No database or cloud lock-in**: Datasets, run reports, diff reports, and test proposals are plain Pydantic-validated JSON files that work directly in local workflows and CI pipelines.
 - **Offline-first & local-model friendly**: Works completely offline using deterministic assertions + `FakeLLMProvider`, or with local models via Ollama (`qwen2.5:7b`).
-- **Focused scope**: Does not bundle a web UI, auth/multi-tenancy layer, or external vector store — keeping the core evaluation, comparison, and diff-to-proposal engine small and easy to inspect.
+- **Focused scope**: Runs entirely locally with no database, auth/multi-tenancy layer, or external vector store — pairing the core CLI engine with a self-contained local eval analytics UI (`docguard ui`) and standalone offline HTML exports (`--html-out`).
 
 ---
 

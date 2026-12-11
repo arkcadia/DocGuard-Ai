@@ -1,0 +1,2039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocGuard — Eval Comparison</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      /* Braintrust-inspired crisp flat daylight neutral palette */
+      --bg: #ffffff;
+      --bg-subtle: #fafafa;
+      --bg-muted: #f4f4f5;
+      --bg-hover: #f4f4f5;
+      --bg-selected: #eff6ff;
+      --border: #e4e4e7;
+      --border-subtle: #ececef;
+      --border-strong: #d4d4d8;
+
+      --fg: #18181b;
+      --fg-secondary: #3f3f46;
+      --muted: #71717a;
+      --faint: #a1a1aa;
+
+      --btn-primary-bg: #18181b;
+      --btn-primary-fg: #ffffff;
+      --btn-primary-hover: #27272a;
+      --link: #2563eb;
+
+      --ok: #15803d;
+      --ok-bar: #16a34a;
+      --ok-bg: #f0fdf4;
+      --ok-diff-bg: #dcfce7;
+
+      --err: #b91c1c;
+      --err-bar: #dc2626;
+      --err-bg: #fef2f2;
+      --err-diff-bg: #fee2e2;
+
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+
+      --info: #0369a1;
+      --info-bar: #0284c7;
+      --info-bg: #f0f9ff;
+
+      --font-sans: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0c0d10;
+      --bg-subtle: #111216;
+      --bg-muted: #181a20;
+      --bg-hover: #171920;
+      --bg-selected: #172033;
+      --border: #23262f;
+      --border-subtle: #1c1f27;
+      --border-strong: #323642;
+
+      --fg: #f4f4f5;
+      --fg-secondary: #d4d4d8;
+      --muted: #8b8f9c;
+      --faint: #5e6370;
+
+      --btn-primary-bg: #f4f4f5;
+      --btn-primary-fg: #0c0d10;
+      --btn-primary-hover: #e4e4e7;
+      --link: #60a5fa;
+
+      --ok: #4ade80;
+      --ok-bar: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.10);
+      --ok-diff-bg: rgba(34, 197, 94, 0.18);
+
+      --err: #f87171;
+      --err-bar: #ef4444;
+      --err-bg: rgba(239, 68, 68, 0.11);
+      --err-diff-bg: rgba(239, 68, 68, 0.22);
+
+      --warn: #fbbf24;
+      --warn-bg: rgba(245, 158, 11, 0.11);
+
+      --info: #38bdf8;
+      --info-bar: #0ea5e9;
+      --info-bg: rgba(56, 189, 248, 0.11);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      height: 100%;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      display: flex;
+      flex-direction: column;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--link);
+      outline-offset: -1px;
+    }
+
+    .mono { font-family: var(--font-mono); }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); }
+    .hidden { display: none !important; }
+
+    /* ---------- Top Bar (Single Slim 48px Strip — Zero Double Chrome) ---------- */
+    .topbar {
+      height: 48px;
+      padding: 0 16px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .brand-link {
+      font-weight: 600;
+      font-size: 13px;
+      letter-spacing: -0.015em;
+      color: var(--fg);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-right: 2px;
+    }
+    .brand-sq {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+    }
+    .crumb-sep { color: var(--faint); font-size: 13px; user-select: none; }
+    .crumb-dataset { color: var(--muted); font-size: 12.5px; }
+
+    .select-flat {
+      appearance: none;
+      -webkit-appearance: none;
+      height: 28px;
+      padding: 0 22px 0 8px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background-color: var(--bg);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 6px center;
+      color: var(--fg);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition-property: background-color, border-color;
+      transition-duration: 120ms;
+    }
+    .select-flat:hover { background-color: var(--bg-subtle); border-color: var(--border-strong); }
+    .vs-label { color: var(--muted); font-size: 12px; padding: 0 2px; }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* Flat Segmented Switch */
+    .seg {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      padding: 2px;
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 4px;
+      transition-property: background-color, color;
+      transition-duration: 120ms;
+    }
+    .seg-btn:hover:not([aria-pressed="true"]) { color: var(--fg); }
+    .seg-btn[aria-pressed="true"] {
+      background: var(--bg);
+      color: var(--fg);
+      font-weight: 600;
+      box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
+    }
+
+    .btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition-property: background-color, border-color, color;
+      transition-duration: 120ms;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--bg-subtle); border-color: var(--border-strong); color: var(--fg); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-ghost { border-color: transparent; background: transparent; }
+    .btn-ghost:hover:not(:disabled) { background: var(--bg-muted); border-color: transparent; }
+    .btn-primary {
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-fg);
+      border-color: transparent;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--btn-primary-hover);
+      color: var(--btn-primary-fg);
+      border-color: transparent;
+    }
+    .btn-icon { width: 28px; padding: 0; }
+    .v-sep { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+
+    /* ---------- Error Banner ---------- */
+    .error-strip {
+      padding: 8px 16px;
+      background: var(--err-bg);
+      border-bottom: 1px solid var(--border);
+      color: var(--err);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12.5px;
+    }
+
+    /* ---------- Flat Experiment Summary Strip (Braintrust Style) ---------- */
+    .summary-strip {
+      display: grid;
+      grid-template-columns: minmax(210px, 1.3fr) repeat(4, minmax(150px, 1fr));
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      flex-shrink: 0;
+    }
+    .sum-cell {
+      padding: 12px 16px;
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+    .sum-cell:last-child { border-right: 0; }
+    .sum-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .sum-val-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .sum-val {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+    .sum-delta { font-family: var(--font-mono); font-size: 11.5px; font-weight: 500; }
+    .delta-neg { color: var(--err); }
+    .delta-pos { color: var(--ok); }
+    .delta-flat { color: var(--muted); }
+    .sum-foot {
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Status inline label */
+    .status-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
+    .dot-err { background: var(--err-bar); }
+    .dot-ok { background: var(--ok-bar); }
+    .dot-info { background: var(--info-bar); }
+    .dot-warn { background: var(--warn); }
+    .dot-muted { background: var(--faint); }
+
+    /* Flat mini progress bar (replaces decorative donut) */
+    .flat-bar {
+      height: 4px;
+      width: 100%;
+      background: var(--bg-muted);
+      border-radius: 2px;
+      overflow: hidden;
+      display: flex;
+    }
+
+    /* Compact Score Histogram */
+    .hist-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 22px;
+      width: 72px;
+      flex-shrink: 0;
+    }
+    .hist-col {
+      flex: 1;
+      border-radius: 1.5px 1.5px 0 0;
+      min-height: 2px;
+      background: var(--border-strong);
+    }
+
+    /* ---------- Slim Document Breakdown Strip ---------- */
+    .docs-strip {
+      min-height: 36px;
+      padding: 6px 16px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .strip-label {
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 500;
+      margin-right: 4px;
+    }
+    .doc-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--fg-secondary);
+      transition-property: background-color, border-color;
+      transition-duration: 120ms;
+    }
+    .doc-chip:hover { background: var(--bg-muted); }
+    .doc-chip.active { background: var(--bg); border-color: var(--border-strong); color: var(--fg); }
+    .doc-chip-err { color: var(--err); font-weight: 600; }
+    .doc-chip-ok { color: var(--muted); }
+    .doc-chip-evo { color: var(--info); font-weight: 500; }
+
+    /* ---------- Table Filter Bar ---------- */
+    .filter-bar {
+      min-height: 40px;
+      padding: 6px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+    .filter-left {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .ftab {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .ftab:hover { color: var(--fg); background: var(--bg-subtle); }
+    .ftab.active {
+      background: var(--bg-muted);
+      color: var(--fg);
+      font-weight: 600;
+    }
+    .ftab-n { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+    .ftab.active .ftab-n { color: var(--fg-secondary); }
+
+    .cause-btn {
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--fg-secondary);
+      font-size: 11.5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .cause-btn:hover { background: var(--bg-subtle); }
+    .cause-btn.active { border-color: var(--err); color: var(--err); background: var(--err-bg); }
+
+    .filter-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .search-input {
+      width: 230px;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 12px;
+    }
+    .search-input::placeholder { color: var(--faint); }
+    .search-input:focus { border-color: var(--link); outline: none; }
+
+    /* ---------- Split Workspace: Eval Grid + Right Inspector ---------- */
+    .workspace {
+      flex: 1 1 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 460px;
+      min-height: 0;
+    }
+    .workspace.inspector-closed {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* Eval Table Pane */
+    .table-pane {
+      overflow-x: auto;
+      overflow-y: auto;
+      min-width: 0;
+      background: var(--bg);
+    }
+    table.eval-grid {
+      width: 100%;
+      min-width: 920px;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    table.eval-grid thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      height: 32px;
+      padding: 0 10px;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      text-align: left;
+      white-space: nowrap;
+    }
+    table.eval-grid thead th:first-child,
+    table.eval-grid tbody td:first-child { padding-left: 16px; }
+    table.eval-grid thead th:last-child,
+    table.eval-grid tbody td:last-child { padding-right: 16px; }
+    table.eval-grid thead th.num,
+    table.eval-grid tbody td.num { text-align: right; }
+
+    table.eval-grid tbody tr {
+      border-bottom: 1px solid var(--border-subtle);
+      cursor: pointer;
+      transition-property: background-color;
+      transition-duration: 90ms;
+    }
+    table.eval-grid tbody tr:hover { background: var(--bg-hover); }
+    table.eval-grid tbody tr.selected {
+      background: var(--bg-selected);
+      box-shadow: inset 2px 0 0 var(--link);
+    }
+    table.eval-grid tbody td {
+      padding: 9px 10px;
+      vertical-align: middle;
+      font-size: 12.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cell-case { font-family: var(--font-mono); font-weight: 500; color: var(--fg); }
+    .cell-doc { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+    .cell-summary-main { color: var(--fg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+    .cell-summary-sub { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+    .verdict-text { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; }
+    .verdict-reg { color: var(--err); }
+    .verdict-evo { color: var(--info); }
+    .verdict-ok { color: var(--ok); }
+    .verdict-warn { color: var(--warn); }
+
+    /* Right Inspector Drawer (Braintrust Trace Panel) */
+    .inspector-pane {
+      border-left: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow-y: auto;
+    }
+    .insp-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .insp-id-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+    .insp-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .insp-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .insp-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.045em;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .insp-title {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.35;
+      color: var(--fg);
+    }
+    .insp-prose {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--fg-secondary);
+    }
+
+    /* Flat Diff Rows inside Inspector */
+    .diff-stack {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .diff-block {
+      padding: 10px 12px;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .diff-block + .diff-block {
+      border-top: 1px solid var(--border);
+      background: var(--bg-subtle);
+    }
+    .diff-block-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .diff-text {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--fg);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    mark.hl-base { background: var(--ok-diff-bg); color: var(--ok); padding: 0 2px; border-radius: 2px; }
+    mark.hl-cand { background: var(--err-diff-bg); color: var(--err); padding: 0 2px; border-radius: 2px; }
+
+    /* Key-value telemetry strip in Expert mode */
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .kv-cell {
+      padding: 8px 10px;
+      border-right: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-subtle);
+    }
+    .kv-cell:nth-child(3n) { border-right: 0; }
+    .kv-cell:nth-last-child(-n+3) { border-bottom: 0; }
+    .kv-k { font-size: 11px; color: var(--muted); }
+    .kv-v { font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; margin-top: 2px; }
+
+    /* Assertions list */
+    .assert-list {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .assert-row {
+      display: grid;
+      grid-template-columns: 36px minmax(0, 1fr);
+      gap: 8px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 12px;
+      align-items: start;
+    }
+    .assert-row:last-child { border-bottom: 0; }
+    .assert-row.fail { background: var(--err-bg); }
+    .assert-status { font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
+    .assert-status.fail { color: var(--err); }
+    .assert-status.pass { color: var(--ok); }
+    .assert-name { font-family: var(--font-mono); font-size: 11.5px; color: var(--fg); word-break: break-word; }
+    .assert-detail { font-size: 11.5px; color: var(--muted); margin-top: 1px; word-break: break-word; }
+
+    .next-step-box {
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      font-size: 12.5px;
+      color: var(--fg-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .text-link {
+      border: 0;
+      background: transparent;
+      color: var(--link);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 0;
+      text-align: left;
+      align-self: flex-start;
+    }
+    .text-link:hover { text-decoration: underline; }
+
+    .repro-pre, pre.json-pre {
+      margin: 0;
+      padding: 9px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--fg-secondary);
+      overflow-x: auto;
+    }
+    pre.json-pre { max-height: 240px; }
+
+    /* Empty State */
+    .empty-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 48px 20px;
+      text-align: center;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(9, 9, 11, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal {
+      width: 100%;
+      max-width: 600px;
+      max-height: 85vh;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+    }
+    .modal-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-subtle);
+    }
+    .modal-tab {
+      position: relative;
+      border: 0;
+      background: transparent;
+      padding: 9px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .modal-tab.active { color: var(--fg); font-weight: 600; }
+    .modal-tab.active::after {
+      content: "";
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: -1px;
+      height: 2px;
+      background: var(--fg);
+    }
+    .modal-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+    .field label { color: var(--muted); font-weight: 500; }
+    .field .select-flat, .text-input { height: 32px; width: 100%; }
+    .text-input {
+      padding: 0 9px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 12.5px;
+    }
+    .drop-zone {
+      border: 1px dashed var(--border-strong);
+      border-radius: 6px;
+      padding: 24px 16px;
+      text-align: center;
+      background: var(--bg-subtle);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .drop-zone.dragover { border-color: var(--link); background: var(--bg-selected); }
+
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 60;
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-fg);
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    @media (max-width: 1220px) {
+      .topbar { height: auto; padding: 8px 16px; flex-wrap: wrap; }
+    }
+    @media (max-width: 1080px) {
+      .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sum-cell { border-bottom: 1px solid var(--border-subtle); }
+      .workspace { grid-template-columns: 1fr; }
+      .inspector-pane { border-left: 0; border-top: 1px solid var(--border); }
+    }
+    @media (max-width: 680px) {
+      .topbar { height: auto; padding: 10px 12px; flex-wrap: wrap; gap: 8px; }
+      .topbar-right { flex-wrap: wrap; flex-shrink: 1; width: 100%; }
+      .topbar .v-sep { display: none; }
+      .summary-strip { grid-template-columns: 1fr; }
+      .form-grid { grid-template-columns: 1fr; }
+      .search-input { width: 100%; }
+      .filter-right { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Single Slim Top Navigation & Run Comparison Header -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="brand-link">
+        <span class="brand-sq" aria-hidden="true">DG</span>
+        <span>DocGuard</span>
+      </span>
+      <span class="crumb-sep">/</span>
+      <span id="crumb-dataset" class="crumb-dataset">cloudpulse</span>
+      <span id="run-controls" class="topbar-left hidden" style="gap:6px;">
+        <span class="crumb-sep">/</span>
+        <select id="sel-candidate" class="select-flat" aria-label="Candidate run" onchange="onRunSelectionChange()"></select>
+        <span class="vs-label">vs.</span>
+        <select id="sel-baseline" class="select-flat" aria-label="Baseline run" onchange="onRunSelectionChange()"></select>
+        <select id="sel-threshold" class="select-flat mono" aria-label="Regression score drop threshold" title="Score drop threshold" onchange="onRunSelectionChange()">
+          <option value="0.05">±0.05</option>
+          <option value="0.10">±0.10</option>
+          <option value="0.15" selected>±0.15</option>
+          <option value="0.25">±0.25</option>
+        </select>
+      </span>
+      <span id="static-crumb" class="mono muted hidden" style="font-size:12px;"></span>
+    </div>
+
+    <div class="topbar-right">
+      <div class="seg" role="group" aria-label="Detail view">
+        <button id="lens-simple" class="seg-btn" aria-pressed="true" onclick="setLens('simple')">Plain View</button>
+        <button id="lens-expert" class="seg-btn" aria-pressed="false" onclick="setLens('expert')">Expert Diagnostics</button>
+      </div>
+
+      <span class="v-sep live-only" aria-hidden="true"></span>
+
+      <button id="btn-live-lab" class="btn btn-primary live-only" onclick="openModal('demo')">Run eval</button>
+      <button id="btn-proposals" class="btn btn-ghost live-only" onclick="openModal('proposals')">Proposals</button>
+      <button id="btn-upload" class="btn btn-ghost live-only" onclick="openModal('upload')">Upload</button>
+      <button id="btn-export" class="btn btn-ghost live-only" onclick="exportHtml()">Export</button>
+      <button id="btn-theme" class="btn btn-ghost btn-icon" onclick="toggleTheme()" aria-label="Toggle color theme" title="Toggle theme"></button>
+    </div>
+  </header>
+
+  <!-- Error Strip -->
+  <div id="error-banner" class="error-strip hidden" role="alert">
+    <span id="error-text"></span>
+    <button class="btn" onclick="hideError()">Dismiss</button>
+  </div>
+
+  <!-- Empty State -->
+  <section id="empty-state" class="empty-wrap hidden">
+    <h2 style="margin:0;font-size:16px;font-weight:600;">No evaluation runs loaded</h2>
+    <p class="muted" style="margin:0;max-width:420px;font-size:13px;">
+      Run the offline CloudPulse evaluation suite or upload a <span class="mono">RunReport</span> JSON file.
+    </p>
+    <div style="display:flex;gap:8px;margin-top:6px;">
+      <button class="btn btn-primary live-only" onclick="openModal('demo')">Run CloudPulse demo</button>
+      <button class="btn live-only" onclick="openModal('upload')">Upload JSON</button>
+    </div>
+  </section>
+
+  <!-- Active Eval Workspace -->
+  <div id="dashboard-root" class="hidden" style="display:flex;flex-direction:column;flex:1 1 auto;min-height:0;">
+    <!-- Flat Hairline Summary Strip -->
+    <section id="summary-strip" class="summary-strip" aria-live="polite"></section>
+
+    <!-- Slim Document Breakdown Bar -->
+    <section id="docs-strip" class="docs-strip"></section>
+
+    <!-- Table Filter & Search Bar -->
+    <section class="filter-bar">
+      <div class="filter-left">
+        <div id="filter-tabs" role="tablist" aria-label="Filter evaluation cases" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+        <span id="causes-divider" class="v-sep hidden" aria-hidden="true"></span>
+        <div id="buckets-strip" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
+      </div>
+      <div class="filter-right">
+        <span id="active-filters-slot"></span>
+        <input id="search-input" class="search-input" type="search" placeholder="Filter cases, docs, output…"
+          aria-label="Filter cases" oninput="onSearchInput(this.value)" />
+      </div>
+    </section>
+
+    <!-- Main Split: Eval Grid + Case Inspector -->
+    <main id="workspace" class="workspace">
+      <div class="table-pane">
+        <table class="eval-grid">
+          <thead>
+            <tr>
+              <th style="width:76px;">Case</th>
+              <th style="width:154px;">Document</th>
+              <th style="width:118px;">Status</th>
+              <th>Diagnosis / Case</th>
+              <th class="num" style="width:58px;">Det</th>
+              <th class="num" style="width:58px;">Sem</th>
+              <th class="num" style="width:162px;">Score</th>
+              <th class="num" style="width:70px;">Latency</th>
+            </tr>
+          </thead>
+          <tbody id="eval-tbody"></tbody>
+        </table>
+      </div>
+
+      <aside id="inspector-pane" class="inspector-pane" aria-label="Selected case details"></aside>
+    </main>
+  </div>
+
+  <!-- Live Workbench Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div class="modal-head">
+        <strong id="modal-title" style="font-size:13.5px;">Run Evaluation &amp; Tools</strong>
+        <button class="btn btn-ghost" onclick="closeModal()">Close</button>
+      </div>
+      <div class="modal-tabs" role="tablist">
+        <button class="modal-tab" data-mtab="demo" onclick="setModalTab('demo')">CloudPulse Fault Lab</button>
+        <button class="modal-tab" data-mtab="custom" onclick="setModalTab('custom')">Custom Target</button>
+        <button class="modal-tab" data-mtab="upload" onclick="setModalTab('upload')">Upload JSON</button>
+        <button class="modal-tab" data-mtab="proposals" onclick="setModalTab('proposals')">Doc Proposals</button>
+      </div>
+      <div class="modal-body">
+        <div id="modal-error" class="error-strip hidden" style="border:1px solid var(--border);border-radius:5px;"></div>
+
+        <!-- Tab: CloudPulse Fault Lab -->
+        <div id="mtab-demo" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <p class="muted" style="margin:0;font-size:12.5px;">
+            Runs 15 CloudPulse cases against a temporary local <span class="mono">demo_assistant</span> server and adds the run to comparison history.
+          </p>
+          <div class="form-grid">
+            <div class="field">
+              <label for="demo-docs">Docs revision</label>
+              <select id="demo-docs" class="select-flat">
+                <option value="v2" selected>v2 (500 req/day · 10s/5 webhooks)</option>
+                <option value="v1">v1 (100 req/day · 5s/3 webhooks)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="demo-fault">Fault mode</label>
+              <select id="demo-fault" class="select-flat">
+                <option value="none">none (clean baseline)</option>
+                <option value="stale_pricing" selected>stale_pricing (returns 100 req/day)</option>
+                <option value="wrong_fact">wrong_fact (corrupted facts)</option>
+                <option value="missing_citation">missing_citation (empty sources[])</option>
+                <option value="empty_answer">empty_answer (blank body)</option>
+                <option value="high_latency">high_latency (artificial delay)</option>
+                <option value="http_500">http_500 (server error)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="demo-semantic">Semantic judge</label>
+              <select id="demo-semantic" class="select-flat">
+                <option value="fake" selected>Offline FakeLLMProvider</option>
+                <option value="none">Deterministic only (--no-semantic)</option>
+                <option value="ollama">Local Ollama (qwen2.5:7b)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="demo-latency">Delay for high_latency (ms)</label>
+              <input id="demo-latency" class="text-input mono" type="number" min="0" max="10000" step="50" value="350" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:6px;">
+            <button class="btn" onclick="closeModal()">Cancel</button>
+            <button id="btn-run-demo" class="btn btn-primary" onclick="submitDemoRun()">Run 15 cases</button>
+          </div>
+        </div>
+
+        <!-- Tab: Custom Target -->
+        <div id="mtab-custom" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <p class="muted" style="margin:0;font-size:12.5px;">
+            Evaluate a local dataset against any HTTP <span class="mono">POST /ask</span> endpoint via <span class="mono">SafeAssistantClient</span> (SSRF-hardened).
+          </p>
+          <div class="form-grid">
+            <div class="field">
+              <label for="custom-dataset">Dataset</label>
+              <select id="custom-dataset" class="select-flat mono"></select>
+            </div>
+            <div class="field">
+              <label for="custom-target">Target URL</label>
+              <input id="custom-target" class="text-input mono" type="url" value="http://127.0.0.1:8000" />
+            </div>
+            <div class="field">
+              <label for="custom-semantic">Semantic judge</label>
+              <select id="custom-semantic" class="select-flat">
+                <option value="none" selected>Deterministic only (--no-semantic)</option>
+                <option value="fake">Offline FakeLLMProvider</option>
+                <option value="ollama">Local Ollama (qwen2.5:7b)</option>
+              </select>
+            </div>
+            <div class="field" style="justify-content:center;">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--fg);">
+                <input id="custom-allow-localhost" type="checkbox" />
+                <span>Allow localhost (<span class="mono">--allow-localhost</span>)</span>
+              </label>
+              <span class="muted" style="font-size:11px;">Unchecked blocks loopback hosts with <span class="mono">SSRFError</span>.</span>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:6px;">
+            <button class="btn" onclick="closeModal()">Cancel</button>
+            <button id="btn-run-custom" class="btn btn-primary" onclick="submitCustomRun()">Run evaluation</button>
+          </div>
+        </div>
+
+        <!-- Tab: Upload Report JSON -->
+        <div id="mtab-upload" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <div id="drop-zone" class="drop-zone">
+            <strong>Drop a <span class="mono">RunReport</span> JSON file</strong>
+            <span class="muted" style="font-size:12px;">From <span class="mono">docguard run --output report.json</span></span>
+            <input id="file-upload" type="file" accept=".json,application/json" onchange="handleFileSelect(this.files)" style="margin-top:4px;font-size:12px;" />
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="upload-role">Assign as</label>
+              <select id="upload-role" class="select-flat">
+                <option value="candidate" selected>Candidate run</option>
+                <option value="baseline">Baseline run</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="upload-label">Label (optional)</label>
+              <input id="upload-label" class="text-input" type="text" placeholder="e.g. v2-prompt-fix" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab: Doc Proposals -->
+        <div id="mtab-proposals" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span class="muted" style="font-size:12.5px;">Diff <span class="mono">demo_assistant/docs/v1 → v2</span> into candidate tests.</span>
+            <button id="btn-load-proposals" class="btn btn-primary" onclick="loadDemoProposals()">Generate proposals</button>
+          </div>
+          <div id="proposals-output" style="display:flex;flex-direction:column;gap:10px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script>
+    const BOOTSTRAP = __DOCGUARD_BOOTSTRAP_JSON__;
+
+    const state = {
+      staticMode: Boolean(BOOTSTRAP.static_mode),
+      payload: BOOTSTRAP.payload || null,
+      datasets: BOOTSTRAP.datasets || [],
+      lens: 'simple',
+      filterTab: 'all',
+      selectedDoc: null,
+      selectedBucket: null,
+      selectedCaseId: null,
+      inspectorOpen: true,
+      search: '',
+      expandedJson: {},
+      modalTab: 'demo'
+    };
+
+    const THEME_ICONS = {
+      sun: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>',
+      moon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>'
+    };
+
+    // ---------- Theme (Daylight default like Braintrust unless overridden) ----------
+    function initTheme() {
+      const urlTheme = new URLSearchParams(window.location.search).get('theme');
+      const saved = localStorage.getItem('docguard_theme');
+      const theme = (urlTheme === 'light' || urlTheme === 'dark') ? urlTheme : (saved || 'light');
+      document.documentElement.setAttribute('data-theme', theme);
+      updateThemeIcon();
+    }
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute('data-theme') || 'light';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('docguard_theme', next);
+      updateThemeIcon();
+    }
+    function updateThemeIcon() {
+      const cur = document.documentElement.getAttribute('data-theme') || 'light';
+      const btn = document.getElementById('btn-theme');
+      btn.innerHTML = cur === 'dark' ? THEME_ICONS.sun : THEME_ICONS.moon;
+      btn.setAttribute('title', cur === 'dark' ? 'Light theme' : 'Dark theme');
+    }
+
+    // ---------- Formatting & Safe Escaping ----------
+    function esc(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    function fmtPct(v) { return (v * 100).toFixed(v * 100 % 1 === 0 ? 0 : 1) + '%'; }
+    function fmtScore(v) { return v == null ? '—' : Number(v).toFixed(2); }
+    function fmtMs(v) {
+      if (v == null || Number.isNaN(v)) return '—';
+      return v < 10 ? Number(v).toFixed(1) + 'ms' : Math.round(v) + 'ms';
+    }
+    function fmtDelta(v, unit) {
+      if (v == null || Number.isNaN(v)) return '';
+      const sign = v > 0 ? '+' : '';
+      if (unit === '%') return sign + (v * 100).toFixed(1) + '%';
+      if (unit === 'ms') return sign + (Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)) + 'ms';
+      return sign + v.toFixed(2) + (unit || '');
+    }
+    function deltaClass(v, invertGood) {
+      if (v == null || Math.abs(v) < 0.0005) return 'delta-flat';
+      const good = invertGood ? v < 0 : v > 0;
+      return good ? 'delta-pos' : 'delta-neg';
+    }
+
+    function highlightAnswerDiff(baseText, candText) {
+      const bTokens = String(baseText || '').split(/(\s+)/);
+      const cTokens = String(candText || '').split(/(\s+)/);
+      const bSet = new Set(bTokens.filter(w => w.trim()).map(w => w.toLowerCase()));
+      const cSet = new Set(cTokens.filter(w => w.trim()).map(w => w.toLowerCase()));
+
+      function renderRuns(tokens, otherSet, cls) {
+        const flags = tokens.map(tok => tok.trim() ? !otherSet.has(tok.toLowerCase()) : null);
+        for (let i = 0; i < flags.length; i++) {
+          if (flags[i] === null) {
+            const prev = i > 0 ? flags[i - 1] : false;
+            const next = i + 1 < flags.length ? flags[i + 1] : false;
+            flags[i] = Boolean(prev && next);
+          }
+        }
+        let html = '';
+        let i = 0;
+        while (i < tokens.length) {
+          const isHl = Boolean(flags[i]);
+          let chunk = tokens[i];
+          i++;
+          while (i < tokens.length && Boolean(flags[i]) === isHl) {
+            chunk += tokens[i];
+            i++;
+          }
+          html += isHl ? `<mark class="${cls}">${esc(chunk)}</mark>` : esc(chunk);
+        }
+        return html;
+      }
+      return {
+        baseHtml: renderRuns(bTokens, cSet, 'hl-base'),
+        candHtml: renderRuns(cTokens, bSet, 'hl-cand')
+      };
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2800);
+    }
+    function showError(msg) {
+      document.getElementById('error-text').textContent = msg;
+      document.getElementById('error-banner').classList.remove('hidden');
+    }
+    function hideError() { document.getElementById('error-banner').classList.add('hidden'); }
+
+    // ---------- Filtering & Selection ----------
+    function getFilteredCases() {
+      const all = (state.payload && state.payload.cases) || [];
+      return all.filter(c => {
+        if (state.selectedDoc && c.source_doc !== state.selectedDoc) return false;
+        if (state.selectedBucket && !(c.failure_categories || []).includes(state.selectedBucket)) return false;
+        if (!state.selectedDoc && !state.selectedBucket) {
+          if (state.filterTab === 'attention' && c.severity !== 'critical' && c.severity !== 'warning') return false;
+          if (state.filterTab === 'evolution' && c.verdict !== 'doc_evolution') return false;
+          if (state.filterTab === 'passing' && (!c.passed || c.verdict === 'true_regression')) return false;
+        }
+        if (state.search) {
+          const hay = [c.case_id, c.source_doc, c.question, c.plain_title, c.plain_summary, c.candidate_answer, c.judge_reasoning].join(' ').toLowerCase();
+          if (!hay.includes(state.search)) return false;
+        }
+        return true;
+      });
+    }
+
+    function setLens(mode) {
+      state.lens = mode;
+      document.getElementById('lens-simple').setAttribute('aria-pressed', mode === 'simple' ? 'true' : 'false');
+      document.getElementById('lens-expert').setAttribute('aria-pressed', mode === 'expert' ? 'true' : 'false');
+      renderTableAndInspector();
+    }
+    function setFilterTab(tab) {
+      state.filterTab = tab;
+      state.selectedDoc = null;
+      state.selectedBucket = null;
+      renderDocsStrip();
+      renderFiltersAndBuckets();
+      renderTableAndInspector();
+    }
+    function toggleDocFilter(doc) {
+      state.selectedDoc = state.selectedDoc === doc ? null : doc;
+      if (state.selectedDoc) state.filterTab = 'all';
+      renderDocsStrip();
+      renderFiltersAndBuckets();
+      renderTableAndInspector();
+    }
+    function toggleBucketFilter(key) {
+      state.selectedBucket = state.selectedBucket === key ? null : key;
+      if (state.selectedBucket) state.filterTab = 'all';
+      renderFiltersAndBuckets();
+      renderTableAndInspector();
+    }
+    function clearSubFilters() {
+      state.selectedDoc = null;
+      state.selectedBucket = null;
+      state.search = '';
+      state.filterTab = 'all';
+      document.getElementById('search-input').value = '';
+      renderDocsStrip();
+      renderFiltersAndBuckets();
+      renderTableAndInspector();
+    }
+    function onSearchInput(val) {
+      state.search = val.trim().toLowerCase();
+      renderTableAndInspector();
+    }
+    function selectCase(caseId) {
+      state.selectedCaseId = caseId;
+      state.inspectorOpen = true;
+      renderTableAndInspector();
+    }
+    function closeInspector() {
+      state.inspectorOpen = false;
+      renderTableAndInspector();
+    }
+    function toggleJson(caseId) {
+      state.expandedJson[caseId] = !state.expandedJson[caseId];
+      renderInspector();
+    }
+    function copyCaseCli(caseId) {
+      const item = ((state.payload && state.payload.cases) || []).find(c => c.case_id === caseId);
+      if (!item || !item.cli_repro) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(item.cli_repro).then(() => showToast('Copied CLI command'));
+      } else {
+        showToast('Clipboard unavailable');
+      }
+    }
+
+    // ---------- Rendering ----------
+    function renderAll() {
+      document.querySelectorAll('.live-only').forEach(el => {
+        el.classList.toggle('hidden', state.staticMode);
+      });
+
+      const p = state.payload;
+      if (!p || p.mode === 'empty' || !p.gate) {
+        document.getElementById('empty-state').classList.remove('hidden');
+        document.getElementById('dashboard-root').classList.add('hidden');
+        document.getElementById('run-controls').classList.add('hidden');
+        document.getElementById('static-crumb').classList.add('hidden');
+        return;
+      }
+
+      document.getElementById('empty-state').classList.add('hidden');
+      document.getElementById('dashboard-root').classList.remove('hidden');
+      renderHeaderRuns();
+      renderSummaryStrip();
+      renderDocsStrip();
+      renderFiltersAndBuckets();
+      renderTableAndInspector();
+    }
+
+    function renderHeaderRuns() {
+      const p = state.payload;
+      document.getElementById('crumb-dataset').textContent = `${p.dataset_name} (${p.source_revision})`;
+      if (state.staticMode) {
+        document.getElementById('run-controls').classList.add('hidden');
+        const sc = document.getElementById('static-crumb');
+        sc.classList.remove('hidden');
+        sc.textContent = p.mode === 'compare'
+          ? `/ ${p.candidate_run_id} vs. ${p.baseline_run_id} (offline)`
+          : `/ ${p.candidate_run_id} (offline)`;
+        return;
+      }
+      document.getElementById('static-crumb').classList.add('hidden');
+      document.getElementById('run-controls').classList.remove('hidden');
+
+      const runs = p.trend || [];
+      document.getElementById('sel-candidate').innerHTML = runs.map(r =>
+        `<option value="${esc(r.run_id)}" ${r.run_id === p.candidate_run_id ? 'selected' : ''}>${esc(r.label)}</option>`
+      ).join('');
+      document.getElementById('sel-baseline').innerHTML = `<option value="">no baseline</option>` + runs.map(r =>
+        `<option value="${esc(r.run_id)}" ${r.run_id === p.baseline_run_id ? 'selected' : ''}>${esc(r.label)}</option>`
+      ).join('');
+      document.getElementById('sel-threshold').value = p.threshold.toFixed(2);
+    }
+
+    function buildScoreHistogramHtml(cases) {
+      const bins = [0, 0, 0, 0, 0];
+      cases.forEach(c => {
+        const s = c.candidate_score == null ? 0 : Math.max(0, Math.min(0.999, c.candidate_score));
+        bins[Math.floor(s * 5)] += 1;
+      });
+      const maxBin = Math.max(1, ...bins);
+      const colors = ['var(--err-bar)', 'var(--err-bar)', 'var(--warn)', 'var(--info-bar)', 'var(--ok-bar)'];
+      return `<div class="hist-bars" title="Score distribution (0.0 to 1.0)">${bins.map((count, idx) => {
+        const h = count === 0 ? 2 : Math.max(4, Math.round((count / maxBin) * 22));
+        return `<span class="hist-col" style="height:${h}px;background:${count ? colors[idx] : 'var(--border)'};"></span>`;
+      }).join('')}</div>`;
+    }
+
+    function buildTinySparklineHtml(runs) {
+      if (!runs || runs.length < 2) return '';
+      const w = 78, h = 22, pad = 3;
+      const vals = runs.map(r => r.overall_score);
+      const lo = Math.max(0, Math.min(...vals) - 0.05);
+      const hi = Math.min(1, Math.max(...vals) + 0.02);
+      const span = Math.max(0.08, hi - lo);
+      const pts = runs.map((r, i) => {
+        const x = pad + (i / (runs.length - 1)) * (w - pad * 2);
+        const y = pad + (1 - (r.overall_score - lo) / span) * (h - pad * 2);
+        return { x, y, r };
+      });
+      const poly = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+      const last = pts[pts.length - 1];
+      const dotCol = last.r.pass_rate < 1 ? 'var(--err-bar)' : 'var(--ok-bar)';
+      return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-label="Score history across ${runs.length} runs">
+        <polyline fill="none" stroke="var(--muted)" stroke-width="1.4" points="${poly}" />
+        <circle cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="2.5" fill="${dotCol}" />
+      </svg>`;
+    }
+
+    function renderSummaryStrip() {
+      const p = state.payload;
+      const g = p.gate;
+      const all = p.cases || [];
+      const total = Math.max(g.total_cases, 1);
+
+      const detVals = all.map(c => c.det_score).filter(v => v != null);
+      const semVals = all.map(c => c.sem_score).filter(v => v != null);
+      const avgDet = detVals.length ? detVals.reduce((a, b) => a + b, 0) / detVals.length : null;
+      const avgSem = semVals.length ? semVals.reduce((a, b) => a + b, 0) / semVals.length : null;
+
+      const gateDot = g.status === 'blocked' ? 'dot-err' : (g.status === 'warning' ? 'dot-warn' : 'dot-ok');
+      const gateTextCol = g.status === 'blocked' ? 'var(--err)' : (g.status === 'warning' ? 'var(--warn)' : 'var(--ok)');
+      const gateLabel = g.status === 'blocked'
+        ? (p.mode === 'compare' ? 'Blocked · Exit 1' : 'Failing checks')
+        : (g.status === 'warning' ? 'Existing failures · Exit 0' : 'Ready · Exit 0');
+      const gateFact = p.mode === 'compare'
+        ? `${g.true_regressions} regression${g.true_regressions === 1 ? '' : 's'} · ${g.doc_evolutions} doc evolution${g.doc_evolutions === 1 ? '' : 's'}`
+        : `${g.passed_cases} passed · ${g.failed_cases} failed`;
+
+      const passDelta = p.mode === 'compare' ? g.metrics_delta.pass_rate_delta : null;
+      const scoreDelta = p.mode === 'compare' ? g.metrics_delta.overall_score_delta : null;
+      const p95Delta = p.mode === 'compare' ? g.metrics_delta.latency_p95_ms_delta : null;
+
+      const passPct = (g.passed_cases / total) * 100;
+      const failPct = (g.failed_cases / total) * 100;
+
+      document.getElementById('summary-strip').innerHTML = `
+        <div class="sum-cell">
+          <div class="sum-head">
+            <span>CI Gate</span>
+            <span class="mono">${esc(p.llm_model)}</span>
+          </div>
+          <div class="status-inline" style="color:${gateTextCol};font-size:15px;">
+            <span class="dot ${gateDot}"></span>
+            <span>${esc(gateLabel)}</span>
+          </div>
+          <div class="sum-foot"><span>${esc(gateFact)}</span></div>
+        </div>
+
+        <div class="sum-cell tabular">
+          <div class="sum-head">
+            <span>Pass rate</span>
+            <span class="mono">${g.passed_cases}/${g.total_cases}</span>
+          </div>
+          <div class="sum-val-row">
+            <span class="sum-val mono">${fmtPct(g.pass_rate)}</span>
+            ${passDelta != null ? `<span class="sum-delta ${deltaClass(passDelta, false)}">${fmtDelta(passDelta, '%')}</span>` : ''}
+          </div>
+          <div class="flat-bar">
+            ${passPct > 0 ? `<span style="width:${passPct.toFixed(1)}%;background:var(--ok-bar);"></span>` : ''}
+            ${failPct > 0 ? `<span style="width:${failPct.toFixed(1)}%;background:var(--err-bar);"></span>` : ''}
+          </div>
+        </div>
+
+        <div class="sum-cell tabular">
+          <div class="sum-head">
+            <span>Overall score</span>
+            <span>distribution</span>
+          </div>
+          <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;">
+            <div class="sum-val-row">
+              <span class="sum-val mono">${g.overall_score.toFixed(2)}</span>
+              ${scoreDelta != null ? `<span class="sum-delta ${deltaClass(scoreDelta, false)}">${fmtDelta(scoreDelta, '')}</span>` : ''}
+            </div>
+            ${buildScoreHistogramHtml(all)}
+          </div>
+        </div>
+
+        <div class="sum-cell tabular">
+          <div class="sum-head">
+            <span>Evaluators</span>
+            <span>avg score</span>
+          </div>
+          <div class="sum-val-row" style="gap:14px;">
+            <div>
+              <span class="muted" style="font-size:11px;display:block;">Deterministic</span>
+              <span class="mono" style="font-size:15px;font-weight:600;">${fmtScore(avgDet)}</span>
+            </div>
+            <div>
+              <span class="muted" style="font-size:11px;display:block;">Semantic</span>
+              <span class="mono" style="font-size:15px;font-weight:600;">${avgSem == null ? 'skipped' : fmtScore(avgSem)}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sum-cell tabular">
+          <div class="sum-head">
+            <span>Latency &amp; runs</span>
+            <span class="mono">${(p.trend || []).length} run${(p.trend || []).length === 1 ? '' : 's'}</span>
+          </div>
+          <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;">
+            <div>
+              <div class="mono" style="font-size:15px;font-weight:600;">
+                ${fmtMs(g.latency_p50_ms)} <span class="muted" style="font-weight:400;">/</span> ${fmtMs(g.latency_p95_ms)}
+              </div>
+              <div class="sum-foot" style="margin-top:2px;">
+                <span class="mono">${g.total_estimated_tokens.toLocaleString()} tok</span>
+                ${p95Delta != null && Math.abs(p95Delta) >= 0.1 ? `<span class="sum-delta ${deltaClass(p95Delta, true)}">${fmtDelta(p95Delta, 'ms')}</span>` : ''}
+              </div>
+            </div>
+            ${buildTinySparklineHtml(p.trend || [])}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDocsStrip() {
+      const docs = state.payload.doc_health || [];
+      const el = document.getElementById('docs-strip');
+      el.innerHTML = `<span class="strip-label">Docs:</span>` + docs.map(d => {
+        const cls = d.status === 'critical' || d.status === 'warning'
+          ? 'doc-chip-err'
+          : (d.status === 'evolution' ? 'doc-chip-evo' : 'doc-chip-ok');
+        const dotCls = d.status === 'critical'
+          ? 'dot-err'
+          : (d.status === 'warning' ? 'dot-warn' : (d.status === 'evolution' ? 'dot-info' : 'dot-ok'));
+        return `
+          <button class="doc-chip ${state.selectedDoc === d.doc ? 'active' : ''}"
+            data-doc="${esc(d.doc)}" onclick="toggleDocFilter(this.dataset.doc)"
+            title="${esc(d.doc)}: ${d.passed}/${d.total} passed, avg score ${d.avg_score.toFixed(2)}">
+            <span class="dot ${dotCls}"></span>
+            <span>${esc(d.doc)}</span>
+            <span class="${cls} tabular">${d.passed}/${d.total}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderFiltersAndBuckets() {
+      const all = state.payload.cases || [];
+      const attentionCount = all.filter(c => c.severity === 'critical' || c.severity === 'warning').length;
+      const evoCount = all.filter(c => c.verdict === 'doc_evolution').length;
+      const passCount = all.filter(c => c.passed && c.verdict !== 'true_regression').length;
+
+      document.getElementById('filter-tabs').innerHTML = [
+        { key: 'all', label: 'All', count: all.length },
+        { key: 'attention', label: 'Regressions & Failures', count: attentionCount },
+        { key: 'evolution', label: 'Doc evolution', count: evoCount },
+        { key: 'passing', label: 'Passing', count: passCount }
+      ].map(t => `
+        <button class="ftab ${!state.selectedDoc && !state.selectedBucket && state.filterTab === t.key ? 'active' : ''}"
+          role="tab" aria-selected="${state.filterTab === t.key ? 'true' : 'false'}" onclick="setFilterTab('${t.key}')">
+          <span>${esc(t.label)}</span>
+          <span class="ftab-n tabular">${t.count}</span>
+        </button>
+      `).join('');
+
+      const buckets = state.payload.failure_buckets || [];
+      const divEl = document.getElementById('causes-divider');
+      const buckEl = document.getElementById('buckets-strip');
+      if (!buckets.length) {
+        divEl.classList.add('hidden');
+        buckEl.innerHTML = '';
+      } else {
+        divEl.classList.remove('hidden');
+        buckEl.innerHTML = buckets.map(b => `
+          <button class="cause-btn ${state.selectedBucket === b.key ? 'active' : ''}"
+            data-bucket="${esc(b.key)}" onclick="toggleBucketFilter(this.dataset.bucket)" title="${esc(b.description)}">
+            <span>${esc(b.label)}</span>
+            <span class="mono tabular muted">${b.count}</span>
+          </button>
+        `).join('');
+      }
+
+      const active = [];
+      if (state.selectedDoc) active.push(state.selectedDoc);
+      if (state.selectedBucket) active.push(state.selectedBucket);
+      document.getElementById('active-filters-slot').innerHTML = active.length
+        ? `<button class="btn" onclick="clearSubFilters()">Reset (${esc(active.join(', '))})</button>`
+        : '';
+    }
+
+    function verdictCellInfo(v) {
+      switch (v) {
+        case 'true_regression': return ['Regression', 'dot-err', 'verdict-reg'];
+        case 'doc_evolution': return ['Doc evolution', 'dot-info', 'verdict-evo'];
+        case 'improvement': return ['Improved', 'dot-ok', 'verdict-ok'];
+        case 'unchanged_fail': return ['Failed', 'dot-warn', 'verdict-warn'];
+        case 'added': return ['Added', 'dot-info', 'verdict-evo'];
+        case 'removed': return ['Removed', 'dot-muted', 'muted'];
+        default: return ['Pass', 'dot-ok', 'verdict-ok'];
+      }
+    }
+
+    function renderTableAndInspector() {
+      const rows = getFilteredCases();
+      if (rows.length && !rows.some(r => r.case_id === state.selectedCaseId)) {
+        state.selectedCaseId = rows[0].case_id;
+      }
+
+      const tbody = document.getElementById('eval-tbody');
+      if (!rows.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" style="text-align:center;padding:36px;color:var(--muted);">
+              No cases match the active filter.
+              <button class="text-link" style="margin-left:8px;" onclick="clearSubFilters()">Reset filters</button>
+            </td>
+          </tr>
+        `;
+      } else {
+        tbody.innerHTML = rows.map(c => {
+          const [vLabel, dotCls, txtCls] = verdictCellInfo(c.verdict);
+          const isSel = c.case_id === state.selectedCaseId && state.inspectorOpen;
+          const failChecks = (c.checks || []).filter(ch => !ch.passed).length;
+          const primaryLine = state.lens === 'simple' ? c.plain_title : c.question;
+          const secondaryLine = state.lens === 'simple'
+            ? c.question
+            : (failChecks > 0
+                ? `${failChecks}/${c.checks.length} checks failed · ${c.failures[0] || ''}`
+                : `${c.checks.length}/${c.checks.length} checks passed · sources: [${(c.candidate_sources || []).join(', ')}]`);
+
+          const scoreHtml = c.baseline_score != null && c.candidate_score != null && Math.abs((c.score_delta || 0)) >= 0.005
+            ? `<span class="muted">${fmtScore(c.baseline_score)} → </span><strong>${fmtScore(c.candidate_score)}</strong> <span class="sum-delta ${deltaClass(c.score_delta, false)}">${fmtDelta(c.score_delta, '')}</span>`
+            : `<strong>${fmtScore(c.candidate_score)}</strong>`;
+
+          return `
+            <tr class="${isSel ? 'selected' : ''}" data-case-id="${esc(c.case_id)}" onclick="selectCase(this.dataset.caseId)">
+              <td class="cell-case">${esc(c.case_id)}</td>
+              <td class="cell-doc">${esc(c.source_doc || '—')}</td>
+              <td><span class="verdict-text ${txtCls}"><span class="dot ${dotCls}"></span>${esc(vLabel)}</span></td>
+              <td>
+                <div class="cell-summary-main">${esc(primaryLine)}</div>
+                <div class="cell-summary-sub">${esc(secondaryLine)}</div>
+              </td>
+              <td class="num mono tabular" style="color:${c.det_score != null && c.det_score < 1 ? 'var(--err)' : 'var(--fg-secondary)'};">${fmtScore(c.det_score)}</td>
+              <td class="num mono tabular" style="color:${c.sem_score != null && c.sem_score < 0.7 ? 'var(--err)' : 'var(--fg-secondary)'};">${c.sem_score == null ? '—' : fmtScore(c.sem_score)}</td>
+              <td class="num mono tabular">${scoreHtml}</td>
+              <td class="num mono tabular muted">${fmtMs(c.latency_ms)}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      renderInspector();
+    }
+
+    function renderInspector() {
+      const ws = document.getElementById('workspace');
+      const pane = document.getElementById('inspector-pane');
+      const all = (state.payload && state.payload.cases) || [];
+      const c = all.find(x => x.case_id === state.selectedCaseId);
+
+      if (!state.inspectorOpen || !c) {
+        ws.classList.add('inspector-closed');
+        pane.classList.add('hidden');
+        return;
+      }
+
+      ws.classList.remove('inspector-closed');
+      pane.classList.remove('hidden');
+
+      const [vLabel, dotCls, txtCls] = verdictCellInfo(c.verdict);
+      const revTag = c.baseline_revision && c.candidate_revision
+        ? (c.baseline_revision === c.candidate_revision ? c.candidate_revision : `${c.baseline_revision} → ${c.candidate_revision}`)
+        : (c.candidate_revision || c.baseline_revision || '—');
+      const hasDiff = c.baseline_answer != null && c.baseline_answer !== c.candidate_answer;
+      const diff = hasDiff ? highlightAnswerDiff(c.baseline_answer, c.candidate_answer) : null;
+      const sortedChecks = [...(c.checks || [])].sort((a, b) => Number(a.passed) - Number(b.passed));
+      const failedCount = sortedChecks.filter(ch => !ch.passed).length;
+      const showJson = Boolean(state.expandedJson[c.case_id]);
+
+      const plainBody = `
+        <div class="insp-section">
+          <div class="insp-label">
+            <span>Diagnosis</span>
+            <span class="mono">${c.baseline_score != null ? fmtScore(c.baseline_score) + ' → ' : ''}${fmtScore(c.candidate_score)}</span>
+          </div>
+          <h2 class="insp-title">${esc(c.plain_title)}</h2>
+          <p class="insp-prose">${esc(c.plain_summary)}</p>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-label"><span>Input question</span></div>
+          <p class="insp-prose">${esc(c.question)}</p>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-label">
+            <span>${c.baseline_answer != null ? 'Output comparison' : 'Assistant output'}</span>
+            <span class="mono">rev ${esc(revTag)}</span>
+          </div>
+          <div class="diff-stack">
+            ${c.baseline_answer != null ? `
+              <div class="diff-block">
+                <div class="diff-block-meta"><span>Baseline</span><span class="mono">${esc(c.baseline_revision || '')}</span></div>
+                <p class="diff-text">${diff ? diff.baseHtml : esc(c.baseline_answer || '(empty)')}</p>
+              </div>
+            ` : ''}
+            <div class="diff-block">
+              <div class="diff-block-meta"><span>Candidate</span><span class="mono">${esc(c.candidate_revision || '')}</span></div>
+              <p class="diff-text">${diff ? diff.candHtml : esc(c.candidate_answer || '(empty)')}</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="next-step-box">
+          <div><strong>Next step:</strong> ${esc(c.suggested_action)}</div>
+          <button class="text-link" onclick="setLens('expert')">Inspect assertions, judge reasoning &amp; JSON →</button>
+        </div>
+      `;
+
+      const expertBody = `
+        <div class="insp-section">
+          <div class="insp-label"><span>Input question</span><span class="mono">rev ${esc(revTag)}</span></div>
+          <p class="insp-prose" style="color:var(--fg);font-weight:500;">${esc(c.question)}</p>
+          ${c.diff_reason ? `<div class="muted" style="font-size:12px;">${esc(c.diff_reason)}</div>` : ''}
+        </div>
+
+        <div class="kv-grid tabular">
+          <div class="kv-cell"><div class="kv-k">Deterministic</div><div class="kv-v">${fmtScore(c.det_score)}</div></div>
+          <div class="kv-cell"><div class="kv-k">Semantic</div><div class="kv-v">${c.sem_score == null ? 'skipped' : fmtScore(c.sem_score)}</div></div>
+          <div class="kv-cell"><div class="kv-k">Combined</div><div class="kv-v">${fmtScore(c.candidate_score)}</div></div>
+          <div class="kv-cell"><div class="kv-k">HTTP</div><div class="kv-v">${c.http_status == null ? '—' : c.http_status}</div></div>
+          <div class="kv-cell"><div class="kv-k">Latency</div><div class="kv-v">${fmtMs(c.latency_ms)}</div></div>
+          <div class="kv-cell"><div class="kv-k">Tokens</div><div class="kv-v">${c.estimated_tokens}</div></div>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-label">
+            <span>Assertions</span>
+            <span class="mono">${failedCount} failed / ${sortedChecks.length}</span>
+          </div>
+          <div class="assert-list">
+            ${sortedChecks.length ? sortedChecks.map(ch => `
+              <div class="assert-row ${ch.passed ? '' : 'fail'}">
+                <span class="assert-status ${ch.passed ? 'pass' : 'fail'}">${ch.passed ? 'PASS' : 'FAIL'}</span>
+                <div>
+                  <div class="assert-name">${esc(ch.name)}</div>
+                  ${ch.detail ? `<div class="assert-detail">${esc(ch.detail)}</div>` : ''}
+                </div>
+              </div>
+            `).join('') : '<div class="muted" style="padding:10px;font-size:12px;">No assertions recorded.</div>'}
+          </div>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-label">
+            <span>Semantic judge</span>
+            <span class="mono">${esc(c.judge_model || 'skipped')}</span>
+          </div>
+          <div class="next-step-box">
+            ${c.sem_score == null
+              ? '<span class="muted">Skipped (--no-semantic).</span>'
+              : `<div class="mono" style="font-size:12px;">score=${fmtScore(c.sem_score)}${c.judge_error ? ` · error=${esc(c.judge_error)}` : ''}</div>
+                 <div>${esc(c.judge_reasoning || 'No reasoning returned.')}</div>`}
+          </div>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-label"><span>Output &amp; citations</span></div>
+          <div class="diff-stack">
+            ${c.baseline_answer != null ? `
+              <div class="diff-block">
+                <div class="diff-block-meta"><span>Baseline</span><span class="mono">[${esc((c.baseline_sources || []).join(', '))}]</span></div>
+                <p class="diff-text">${diff ? diff.baseHtml : esc(c.baseline_answer || '(empty)')}</p>
+              </div>
+            ` : ''}
+            <div class="diff-block">
+              <div class="diff-block-meta"><span>Candidate</span><span class="mono">[${esc((c.candidate_sources || []).join(', '))}]</span></div>
+              <p class="diff-text">${diff ? diff.candHtml : esc(c.candidate_answer || '(empty)')}</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="insp-section">
+          <div class="insp-label">
+            <span>Reproduce</span>
+            <span style="display:flex;gap:10px;text-transform:none;letter-spacing:0;">
+              <button class="text-link" data-case-id="${esc(c.case_id)}" onclick="copyCaseCli(this.dataset.caseId)">Copy CLI</button>
+              <button class="text-link" data-case-id="${esc(c.case_id)}" onclick="toggleJson(this.dataset.caseId)">${showJson ? 'Hide JSON' : 'Raw JSON'}</button>
+            </span>
+          </div>
+          <pre class="repro-pre">$ ${esc(c.cli_repro)}</pre>
+          ${showJson ? `<pre class="json-pre">${esc(JSON.stringify({ case_diff: c.raw_case_diff, case_result: c.raw_case_result }, null, 2))}</pre>` : ''}
+        </div>
+      `;
+
+      pane.innerHTML = `
+        <div class="insp-head">
+          <div class="insp-id-row">
+            <strong class="mono" style="font-size:13px;">${esc(c.case_id)}</strong>
+            <span class="verdict-text ${txtCls}"><span class="dot ${dotCls}"></span>${esc(vLabel)}</span>
+            <span class="mono muted" style="font-size:11.5px;">${esc(c.source_doc || '')}</span>
+          </div>
+          <button class="btn btn-ghost" onclick="closeInspector()" aria-label="Close inspector">Close</button>
+        </div>
+        <div class="insp-body">${state.lens === 'simple' ? plainBody : expertBody}</div>
+      `;
+    }
+
+    // ---------- Live API Interactions ----------
+    async function fetchDashboard(baselineId, candidateId, threshold) {
+      const qs = new URLSearchParams();
+      if (baselineId !== undefined) qs.set('baseline_id', baselineId == null ? '' : baselineId);
+      if (candidateId) qs.set('candidate_id', candidateId);
+      if (threshold != null) qs.set('threshold', String(threshold));
+      const resp = await fetch('/api/dashboard?' + qs.toString());
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+        throw new Error(err.detail || 'Failed to load dashboard');
+      }
+      state.payload = await resp.json();
+      state.selectedCaseId = null;
+      renderAll();
+    }
+
+    async function onRunSelectionChange() {
+      if (state.staticMode) return;
+      hideError();
+      const bId = document.getElementById('sel-baseline').value;
+      const cId = document.getElementById('sel-candidate').value || null;
+      const thr = parseFloat(document.getElementById('sel-threshold').value || '0.15');
+      try {
+        await fetchDashboard(bId, cId, thr);
+      } catch (e) {
+        showError(e.message);
+      }
+    }
+
+    function exportHtml() {
+      if (state.staticMode) return;
+      const p = state.payload;
+      const qs = new URLSearchParams();
+      if (p && p.baseline_run_id) qs.set('baseline_id', p.baseline_run_id);
+      if (p && p.candidate_run_id) qs.set('candidate_id', p.candidate_run_id);
+      if (p) qs.set('threshold', String(p.threshold));
+      window.location.href = '/api/export/html?' + qs.toString();
+      showToast('Exporting offline HTML report…');
+    }
+
+    // ---------- Modal Controls ----------
+    function openModal(tab) {
+      document.getElementById('modal-error').classList.add('hidden');
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      populateDatasetSelect();
+      setModalTab(tab || 'demo');
+    }
+    function closeModal() { document.getElementById('modal-backdrop').classList.add('hidden'); }
+    function setModalTab(tab) {
+      state.modalTab = tab;
+      document.getElementById('modal-error').classList.add('hidden');
+      ['demo', 'custom', 'upload', 'proposals'].forEach(t => {
+        document.getElementById('mtab-' + t).classList.toggle('hidden', t !== tab);
+        const btn = document.querySelector(`[data-mtab="${t}"]`);
+        if (btn) btn.classList.toggle('active', t === tab);
+      });
+    }
+    function showModalError(msg) {
+      const box = document.getElementById('modal-error');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+    function populateDatasetSelect() {
+      const sel = document.getElementById('custom-dataset');
+      if (!sel || !state.datasets.length) return;
+      sel.innerHTML = state.datasets.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    }
+
+    async function submitDemoRun() {
+      const btn = document.getElementById('btn-run-demo');
+      document.getElementById('modal-error').classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Running…';
+      try {
+        const docsVersion = document.getElementById('demo-docs').value;
+        const faultMode = document.getElementById('demo-fault').value;
+        const semMode = document.getElementById('demo-semantic').value;
+        const latencyMs = parseFloat(document.getElementById('demo-latency').value || '350');
+        const resp = await fetch('/api/runs/demo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            docs_version: docsVersion,
+            fault_mode: faultMode,
+            use_semantic: semMode !== 'none',
+            fake_llm: semMode === 'fake',
+            latency_ms: faultMode === 'high_latency' ? latencyMs : null,
+            baseline_id: state.payload ? state.payload.baseline_run_id : null,
+            threshold: state.payload ? state.payload.threshold : 0.15
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Demo run failed');
+        state.payload = data.dashboard;
+        state.selectedCaseId = null;
+        state.inspectorOpen = true;
+        renderAll();
+        closeModal();
+        showToast(`Completed ${docsVersion} (${faultMode})`);
+      } catch (e) {
+        showModalError(e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Run 15 cases';
+      }
+    }
+
+    async function submitCustomRun() {
+      const btn = document.getElementById('btn-run-custom');
+      document.getElementById('modal-error').classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Running…';
+      try {
+        const semMode = document.getElementById('custom-semantic').value;
+        const resp = await fetch('/api/runs/execute', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            dataset_name: document.getElementById('custom-dataset').value,
+            target_url: document.getElementById('custom-target').value.trim(),
+            allow_localhost: document.getElementById('custom-allow-localhost').checked,
+            use_semantic: semMode !== 'none',
+            fake_llm: semMode === 'fake',
+            baseline_id: state.payload ? state.payload.baseline_run_id : null,
+            threshold: state.payload ? state.payload.threshold : 0.15
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Custom run failed');
+        state.payload = data.dashboard;
+        state.selectedCaseId = null;
+        state.inspectorOpen = true;
+        renderAll();
+        closeModal();
+        showToast('Evaluation complete');
+      } catch (e) {
+        showModalError(e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Run evaluation';
+      }
+    }
+
+    async function handleFileSelect(files) {
+      if (!files || !files.length) return;
+      document.getElementById('modal-error').classList.add('hidden');
+      const file = files[0];
+      try {
+        const parsed = JSON.parse(await file.text());
+        const role = document.getElementById('upload-role').value;
+        const label = document.getElementById('upload-label').value.trim() || file.name.replace(/\.json$/i, '');
+        const resp = await fetch('/api/runs/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            label,
+            role,
+            report: parsed,
+            current_baseline_id: state.payload ? state.payload.baseline_run_id : null,
+            current_candidate_id: state.payload ? state.payload.candidate_run_id : null,
+            threshold: state.payload ? state.payload.threshold : 0.15
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Invalid RunReport JSON');
+        state.payload = data.dashboard;
+        state.selectedCaseId = null;
+        renderAll();
+        closeModal();
+        showToast(`Loaded ${label}`);
+      } catch (e) {
+        showModalError(e.message);
+      }
+    }
+
+    async function loadDemoProposals() {
+      const btn = document.getElementById('btn-load-proposals');
+      const out = document.getElementById('proposals-output');
+      document.getElementById('modal-error').classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Diffing…';
+      try {
+        const resp = await fetch('/api/proposals/demo', { method: 'POST' });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Proposal generation failed');
+        const batch = data.batch;
+        out.innerHTML = `
+          <div class="mono muted" style="font-size:11.5px;">
+            ${batch.changed_files.length} changed files (${esc(batch.changed_files.join(', '))}) · ${batch.proposals.length} proposal(s)
+          </div>
+          ${batch.proposals.map(pr => `
+            <div class="next-step-box">
+              <div style="display:flex;justify-content:space-between;gap:8px;">
+                <strong class="mono">${esc(pr.proposal_id)} · ${esc(pr.source_file)}${pr.section ? ' § ' + esc(pr.section) : ''}</strong>
+                <span class="mono muted">${esc(pr.change_type)}</span>
+              </div>
+              <div><strong>Q:</strong> ${esc(pr.question)}</div>
+              <div class="muted"><strong>Expected:</strong> ${esc(pr.expected_answer)}</div>
+              <div class="mono muted" style="font-size:11px;">keywords: [${esc((pr.required_keywords || []).join(', '))}]</div>
+              ${pr.diff_excerpt ? `<pre class="repro-pre">${esc(pr.diff_excerpt)}</pre>` : ''}
+            </div>
+          `).join('')}
+        `;
+      } catch (e) {
+        showModalError(e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Generate proposals';
+      }
+    }
+
+    const dz = document.getElementById('drop-zone');
+    if (dz) {
+      dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+      dz.addEventListener('drop', e => {
+        e.preventDefault();
+        dz.classList.remove('dragover');
+        if (e.dataTransfer && e.dataTransfer.files) handleFileSelect(e.dataTransfer.files);
+      });
+    }
+
+    // Keyboard navigation: j/k or Up/Down steps through eval table rows; e toggles Plain/Expert; Esc closes modal
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        const mb = document.getElementById('modal-backdrop');
+        if (!mb.classList.contains('hidden')) closeModal();
+        else if (state.inspectorOpen) closeInspector();
+        return;
+      }
+      const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === 'e' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        setLens(state.lens === 'simple' ? 'expert' : 'simple');
+        return;
+      }
+      if (e.key === 'j' || e.key === 'ArrowDown' || e.key === 'k' || e.key === 'ArrowUp') {
+        const rows = getFilteredCases();
+        if (!rows.length) return;
+        const idx = rows.findIndex(r => r.case_id === state.selectedCaseId);
+        const nextIdx = (e.key === 'j' || e.key === 'ArrowDown')
+          ? Math.min(rows.length - 1, idx + 1)
+          : Math.max(0, idx - 1);
+        if (nextIdx !== idx) {
+          e.preventDefault();
+          selectCase(rows[nextIdx].case_id);
+        }
+      }
+    });
+
+    initTheme();
+    const urlLens = new URLSearchParams(window.location.search).get('lens');
+    if (urlLens === 'expert') {
+      state.lens = 'expert';
+      document.getElementById('lens-simple').setAttribute('aria-pressed', 'false');
+      document.getElementById('lens-expert').setAttribute('aria-pressed', 'true');
+    }
+    renderAll();
+  </script>
+</body>
+</html>
